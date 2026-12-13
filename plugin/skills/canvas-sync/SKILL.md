@@ -35,6 +35,22 @@ A project may have several canvases (`.claude/drawing-board.md`, "Canvases"): `m
 designs, `prototypes` for designs under way, `reference` for boards that are not app screens. Each
 command takes `--canvas <id>` for one other than main.
 
+## Before you start canvas work: check you can publish
+
+A cloud session checks this **first**, before it builds anything that needs a board or a refreshed
+snapshot, not after the code is written:
+
+1. Call the Artifact tool with `action: "list"`. If the tool is missing or refuses, you cannot publish.
+2. Find the project's canvas (`.claude/drawing-board.md`) in the listing or read it: it must be one the
+   person can edit (`mine`, or a read that says "writer"). A viewer or commenter cannot publish.
+3. Read the canvas into a folder (`drawing-board status --from <folder>`), which also proves the snapshot
+   commands run (`NODE_AUTH_TOKEN`).
+
+If any step fails, **raise it at the start**: say which step failed and the exact refusal text, then
+`set_needs_human` (or comment on the ticket) before building, and build only what needs no canvas. Do not
+build on a stale snapshot and leave the publish for "a person with canvas access" at the end. The route and
+what it needs: `docs/publishing-the-canvas-from-a-cloud-session.md` of tinkerbench-studio/drawing-board.
+
 ## Every publish ends with a refresh
 
 Design work is any publish to the canvas: a new or changed board, a token, a sample mark, a fix to
@@ -147,7 +163,7 @@ else it adds to the commands.
 - **Fonts and images from the canvas (`/_blob/…`) do not load offline**, so a board rendered in CI
   falls back to system fonts.
 - **The Artifact tool is how the canvas is edited.** Do not claim you cannot edit it without
-  trying; if a permission rule refuses the publish, stop and tell the owner rather than finding
+  trying (the check above); if a permission rule refuses the publish, stop and tell the owner rather than finding
   another way.
 
 ## Before you push
