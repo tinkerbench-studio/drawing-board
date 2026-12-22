@@ -143,9 +143,14 @@ A change to a shared file, a stylesheet say, can touch hundreds of stories and p
 `compare-pictures` has found its before and after identical on this machine.
 
 1. In a worktree of the merge base, make each picture under the name `required-pictures` prints:
-   `story-shot <built-storybook> <story-id> before/story-<id>` for a story, `page-shots` for the pages.
+   `story-shot <built-storybook> <story-id> before/story-<id>` for a story, `page-shots` for the pages. With no
+   `themes` the names end `-default` and `-phone`, which those do not write on their own: for a story, name each file
+   (`story-shot <built-storybook> <story-id> before/story-<id>-default.png --width 1100`, and
+   `… before/story-<id>-phone.png --width 390`); for pages, rename each `-desktop.png` to `-default.png`.
 2. On the branch, with your last edit made, build again and make the same pictures into `after/`.
-3. From the project folder on the branch: `drawing-board compare-pictures before after out`.
+3. From the project folder on the branch: `drawing-board compare-pictures before after out`. Compare only the base
+   against the branch from there: what it keeps is not tied to a base, so two sets of branch pictures would mark views
+   that differ from the base.
 4. `drawing-board required-pictures --base origin/main` now marks the identical ones. Make uploads only for the rest.
 
 `<id>` is the one in `required` (`ui-card`); the `<story-id>` you shoot is one of that title's stories
@@ -156,10 +161,12 @@ A picture is marked only when all of these hold:
 - Every pixel of the pair is the same, whatever `--from-x` leaves out of the outlines.
 - The after picture is newer than every file the view is drawn from (`compare-pictures` warns about one that is not).
   It cannot tell that the Storybook or the build you shot was older than your last edit, so build after it.
-- Those files are still as they were when compared. They are: a story's file, or a page's `pageSources()` entries,
-  and what they import by relative path; for a story also every file of the project's `.storybook` folders and what
-  those import; and `package.json` and the lockfile. A file reached only through a package, a path alias, a CSS
-  `url()` or `import.meta.glob` is not followed, so after editing one, shoot and compare again.
+- Those files are still as they were when compared. They are: a story's file, or a page's `pageSources()` entries and
+  the hooks module; what those import by relative path; for a story also every file of the project's `.storybook`
+  folders and what those import; and the project folder's `package.json` and lockfile. Nothing else is followed, so
+  after editing it, shoot and compare again: a file reached only through a package, a path alias, a CSS `url()` or
+  `@import` with no `./`, or `import.meta.glob`; build config (`vite.config.*`, `tsconfig.json`, PostCSS); static
+  files a build copies (`public/`); and a lockfile above the project folder.
 
 What is kept is under `node_modules/.cache/drawing-board/compared/`, one small file per picture: delete the folder to
 forget it all. A fresh install or clone has none, so nothing is marked there.

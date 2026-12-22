@@ -203,12 +203,11 @@ const browserCommand = async (command: string, argv: readonly string[], config: 
     const options = run.launchOptions(loaded)
     if (command === 'story-shot') return run.storyShot(storyShotOptions(argv), options)
     if (command === 'compare-pictures') {
+      const asked = compareOptions(argv)
+      // Before anything can fail: no earlier answer outlives a run that has, or may not reach, a picture of that name.
+      for (const folder of [asked.before, asked.after]) for (const file of existsSync(folder) ? readdirSync(folder) : []) if (file.endsWith('.png')) forgetComparison(loaded.root, file.slice(0, -4))
       const compared: Compared[] = []
-      await run.comparePictures(compareOptions(argv), options, pair => {
-        // At once, so a run that fails part way leaves no earlier answer for a pair it has looked at.
-        forgetComparison(loaded.root, pair.name)
-        compared.push(pair)
-      })
+      await run.comparePictures(asked, options, pair => compared.push(pair))
       return await keepComparisons(loaded, compared)
     }
     const chosen = await run.whichChromium(options)

@@ -85,6 +85,36 @@ describe('unchanged pictures', () => {
     expect(unchanged(dir)).toEqual(still)
   })
 
+  it('counts the hooks module, which draws the pages, and what it imports', () => {
+    const dir = project()
+    write(dir, '.drawing-board', '{"themes":["dark"],"hooks":"hooks.mjs"}')
+    write(dir, 'hooks.mjs', "import './src/page.css'")
+    write(dir, 'src/page.css', 'body {}')
+    utimesSync(join(dir, 'after.png'), new Date(Date.now() + 60_000), new Date(Date.now() + 60_000))
+    const config = parseConfig('{"themes":["dark"],"hooks":"hooks.mjs"}', dir)
+    recordComparisons(config, ['home-dark', 'story-ui-card-dark'].map(name => ({ name, identical: true, after: join(dir, 'after.png') })), pages)
+    const marked = () => markUnchanged(config, requiredPictures(config, CHANGED, pages), pages).required.filter(r => r.unchanged).map(r => r.name)
+    expect(marked()).toEqual(['story-ui-card-dark', 'home-dark'])
+    write(dir, 'src/page.css', 'body { color: red }')
+    expect(marked()).toEqual(['story-ui-card-dark'])
+  })
+
+  it('counts every story file that shares a title, and package.json', () => {
+    const dir = project()
+    write(dir, 'src/Also.stories.tsx', "export default { title: 'UI/Plain' }")
+    utimesSync(join(dir, 'after.png'), new Date(Date.now() + 60_000), new Date(Date.now() + 60_000))
+    compare(dir, ['story-ui-plain-dark'])
+    expect(unchanged(dir)).toContain('story-ui-plain-dark')
+    write(dir, 'src/Also.stories.tsx', "export default { title: 'UI/Plain' } // 2")
+    expect(unchanged(dir)).toEqual([])
+    write(dir, 'package.json', '{}')
+    utimesSync(join(dir, 'after.png'), new Date(Date.now() + 60_000), new Date(Date.now() + 60_000))
+    compare(dir, ['home-dark'])
+    expect(unchanged(dir)).toEqual(['home-dark'])
+    write(dir, 'package.json', '{ "v": 2 }')
+    expect(unchanged(dir)).toEqual([])
+  })
+
   it('does not keep a comparison whose after picture is older than a file it is drawn from', () => {
     const dir = project()
     compare(dir, ALL)
@@ -99,12 +129,12 @@ const chromium = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
 
 describe.skipIf(chromium === undefined)('compare-pictures then required-pictures', () => {
   /** A 200×100 picture of each page, named after it. */
-  const shoot = async (dir: string, pictures: Record<string, string>) => {
+  const shoot = async (dir: string, pictures: Record<string, string>, height = 100) => {
     mkdirSync(dir, { recursive: true })
     const { chromium: browser } = await import('playwright-core')
     const b = await browser.launch({ executablePath: chromium! })
     try {
-      const page = await b.newPage({ viewport: { width: 200, height: 100 } })
+      const page = await b.newPage({ viewport: { width: 200, height } })
       for (const [name, html] of Object.entries(pictures)) {
         await page.setContent(html)
         await page.screenshot({ path: join(dir, `${name}.png`) })
@@ -123,12 +153,17 @@ describe.skipIf(chromium === undefined)('compare-pictures then required-pictures
     const plain = (colour: string) => `<body style="background:${colour}">`
     await shoot(join(dir, 'before'), { 'story-ui-card-dark': body('#000'), 'home-dark': body('#000'), 'home-phone': plain('#fff') })
     await shoot(join(dir, 'after'), { 'story-ui-card-dark': body('#000'), 'home-dark': body('#00f'), 'home-phone': plain('#ddd') })
+    // A picture that only grew: every pixel it shares with the one before is the same.
+    await shoot(join(dir, 'before'), { 'story-ui-plain-dark': body('#000') })
+    await shoot(join(dir, 'after'), { 'story-ui-plain-dark': body('#000') }, 120)
+    write(dir, 'blocked.txt', 'a file, so no folder can be made under it')
     const compared = run(dir, ['compare-pictures', 'before', 'after', 'out', '--from-x', '60'])
     expect(compared.stderr).toBe('')
     expect(compared.status).toBe(0)
     const required = () => JSON.parse(run(dir, ['required-pictures'], CHANGED.join('\n')).stdout).required as { name: string; unchanged?: true }[]
     expect(required().filter(r => r.unchanged).map(r => r.name)).toEqual(['story-ui-card-dark'])
-    rmSync(join(dir, 'node_modules'), { recursive: true, force: true })
+    // A later run that fails before it looks at any pair still leaves no earlier answer for the names it was given.
+    expect(run(dir, ['compare-pictures', 'before', 'after', 'blocked.txt/out']).status).toBe(1)
     expect(required().some(r => r.unchanged)).toBe(false)
   })
 })

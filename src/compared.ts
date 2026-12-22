@@ -6,6 +6,7 @@ import { existsSync, globSync, mkdirSync, readFileSync, rmSync, statSync, writeF
 import { basename, join, relative, resolve } from 'node:path'
 
 import type { Config } from './config.ts'
+import { hookModule } from './hooks.ts'
 import { importsOf, pictureNames, stories, walk, type RequiredPictures } from './required-pictures.ts'
 
 type Pages = Readonly<Record<string, readonly string[]>>
@@ -21,8 +22,9 @@ export const forgetComparison = (root: string, name: string): void => rmSync(rec
 
 /**
  * The files each picture name is drawn from. A story's: its file, every file of a `.storybook` folder (the preview and
- * what it imports change how every story looks) and what those import. A page's: its `pageSources()` entries and what
- * they import. Both: the project's package.json and lockfile, so a new version of a package counts too.
+ * what it imports change how every story looks) and what those import. A page's: its `pageSources()` entries, the hooks
+ * module (its `pages()` is what draws the page) and what they import. Both: the project's package.json and lockfile, so
+ * a new version of a package counts too.
  */
 const viewFiles = (config: Config, pages: Pages): ((name: string) => string[] | undefined) => {
   const root = config.root
@@ -32,7 +34,8 @@ const viewFiles = (config: Config, pages: Pages): ((name: string) => string[] | 
     .map(path => join(root, path))
     .filter(path => statSync(path).isFile())
   for (const story of stories(config)) add(pictureNames('story', story.id, config.themes), [join(root, story.file), ...storybook])
-  for (const [page, entries] of Object.entries(pages)) add(pictureNames('page', page, config.themes), entries.map(e => resolve(root, e)))
+  const hooks = hookModule(config)
+  for (const [page, entries] of Object.entries(pages)) add(pictureNames('page', page, config.themes), [...entries.map(e => resolve(root, e)), ...(hooks === undefined ? [] : [hooks])])
   const locks = LOCKFILES.map(f => join(root, f)).filter(existsSync)
   // Many views share most of their files: each file's imports are read once.
   const cache = new Map<string, string[]>()
