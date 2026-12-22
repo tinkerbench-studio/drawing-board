@@ -1,0 +1,248 @@
+# The same process as the tick-it mod's release.yml: a pull request never changes the version, a merge to main publishes a prerelease, and a full
+# release is cut on demand with a part. Unlike the mod, this repository also publishes an npm package, and keeps two versions (the package's, which the
+# tag carries, and the plugin's).
+name: Release
+# A dispatched run is named by its release input, so Tick-it can tell it from the others.
+run-name: ${{ inputs.release && format('Release {0}', inputs.release) || 'Release' }}
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      part:
+        description: The part of the package's version to raise
+        type: choice
+        options: [patch, minor, major]
+        required: true
+        default: patch
+      sha:
+        description: Optional. The commit to release; it must be main's head
+        type: string
+        required: false
+      release:
+        description: Optional. A name shown in the run's name
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  # A pull request that changes the version in either file fails, so a raise cannot clash with main.
+  version:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      # version-check needs every copy it is given to agree, and the package and the plugin keep separate versions: one step each.
+      - uses: tinkerbench-studio/github-actions/version-check@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
+        with:
+          copies: package.json
+      - uses: tinkerbench-studio/github-actions/version-check@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
+        with:
+          copies: plugin/.claude-plugin/plugin.json
+
+  test:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/ci.yml
+
+  # Merged to main: when the merge changed the package or the plugin, publish <next patch of the last full release>-pre.<n>. The version is committed on
+  # top of the merge and only its tag is pushed, so main keeps the last full release's version. npm gets it under the dist-tag pre, never latest.
+  prerelease:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    # One run at a time, so the numbers of the prereleases do not clash.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: '@tinkerbench-studio'
+      - name: Find the last full release
+        id: last
+        run: |
+          tag="$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -Ev '^v[0-9]+\.[0-9]+\.[0-9]+-' | head -n 1 || true)"
+          if [ -z "$tag" ]; then
+            echo "::error::There is no full release tag to raise from."
+            exit 1
+          fi
+          echo "commit=$(git rev-list -n 1 "$tag")" >> "$GITHUB_OUTPUT"
+      - name: Write the package's prerelease version
+        id: package
+        uses: tinkerbench-studio/github-actions/version-raise@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
+        with:
+          copies: package.json
+          paths: |
+            /src/**
+            /package.json
+            /package-lock.json
+            /plugin/**
+          before: ${{ github.event.before }}
+          prerelease: pre
+      # Since the last full release, not since the last merge: a later merge that leaves the plugin alone still carries its changes.
+      - name: Raise the plugin's version
+        id: plugin
+        if: steps.package.outputs.raised == 'true'
+        uses: tinkerbench-studio/github-actions/version-raise@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
+        with:
+          copies: plugin/.claude-plugin/plugin.json
+          paths: /plugin/**
+          before: ${{ steps.last.outputs.commit }}
+      # The tags carry the package's version, so the plugin's prerelease number cannot be counted from them: it takes the package's.
+      - name: Give the plugin's version the package's prerelease number
+        if: steps.plugin.outputs.raised == 'true'
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+          PLUGIN_VERSION: ${{ steps.plugin.outputs.version }}
+        run: |
+          sed -i "s/\"version\": \"$PLUGIN_VERSION\"/\"version\": \"$PLUGIN_VERSION-${VERSION#*-}\"/" plugin/.claude-plugin/plugin.json
+      - run: npm ci
+        if: steps.package.outputs.raised == 'true'
+      - name: Commit on the merge, tag v<version>-pre.<n> and push the tag
+        if: steps.package.outputs.raised == 'true'
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Prerelease v$VERSION"
+          git tag "v$VERSION"
+          git push origin "refs/tags/v$VERSION"
+      - name: Publish under the dist-tag pre
+        if: steps.package.outputs.raised == 'true'
+        run: npm publish --tag pre
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Release it as a prerelease
+        if: steps.package.outputs.raised == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.package.outputs.version }}
+        run: gh release create "v$VERSION" --verify-tag --title "v$VERSION" --generate-notes --prerelease --latest=false
+
+  # A release on demand: raise by the part from the last full release, commit to main, publish, tag and release it. Every refusal comes before anything
+  # is committed, tagged or pushed. The inputs reach the scripts only through env, never inside a command line.
+  dispatch:
+    name: Release on demand
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    # The same group as the prerelease job: a release and a merge's job never run together.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Refuse a run that is not on main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Refused: this run is on $REF, not on main."
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+      # TESTED is the commit the test job ran on; main can move while it runs.
+      - name: Refuse a commit that is not main's head
+        env:
+          SHA: ${{ inputs.sha }}
+          TESTED: ${{ github.sha }}
+        run: |
+          head="$(git rev-parse HEAD)"
+          if [ -n "$SHA" ] && [ "$(git rev-parse --verify --quiet "$SHA^{commit}")" != "$head" ]; then
+            echo "::error::Refused: sha $SHA is not main's head $head."
+            exit 1
+          fi
+          if [ "$TESTED" != "$head" ]; then
+            echo "::error::Refused: main moved to $head after $TESTED was tested. Cut the release again."
+            exit 1
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: '@tinkerbench-studio'
+      - name: Find the last full release
+        id: last
+        run: |
+          tag="$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -Ev '^v[0-9]+\.[0-9]+\.[0-9]+-' | head -n 1 || true)"
+          if [ -z "$tag" ]; then
+            echo "::error::Refused: there is no full release tag to raise from."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-list -n 1 "$tag")" >> "$GITHUB_OUTPUT"
+      - name: Raise the package's version
+        id: package
+        uses: tinkerbench-studio/github-actions/version-raise@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
+        with:
+          copies: package.json
+          paths: |
+            /src/**
+            /package.json
+            /package-lock.json
+            /plugin/**
+          before: ${{ steps.last.outputs.commit }}
+          part: ${{ inputs.part }}
+      # The part is the package's; the plugin's own version goes up a patch when the plugin changed.
+      - name: Raise the plugin's version
+        uses: tinkerbench-studio/github-actions/version-raise@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
+        with:
+          copies: plugin/.claude-plugin/plugin.json
+          paths: /plugin/**
+          before: ${{ steps.last.outputs.commit }}
+      - name: Refuse when nothing changed or the tag exists
+        env:
+          RAISED: ${{ steps.package.outputs.raised }}
+          VERSION: ${{ steps.package.outputs.version }}
+          LAST: ${{ steps.last.outputs.tag }}
+        run: |
+          if [ "$RAISED" != "true" ]; then
+            echo "::error::Refused: nothing under src/, plugin/, package.json or package-lock.json changed since $LAST."
+            exit 1
+          fi
+          if git rev-parse --verify --quiet "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::Refused: the tag v$VERSION already exists."
+            exit 1
+          fi
+      - run: npm ci
+      - name: Commit the raise to main
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Raise the version to $VERSION"
+          git push origin HEAD:main
+      # Before the GitHub release, which Tick-it hears as the release being out: a failed publish leaves the held tickets held.
+      - name: Publish
+        run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag v<version> and release it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.package.outputs.version }}
+        run: gh release create "v$VERSION" --target "$(git rev-parse HEAD)" --title "v$VERSION" --generate-notes --latest --prerelease=false

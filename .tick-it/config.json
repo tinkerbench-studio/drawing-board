@@ -1,6 +1,6 @@
 {
   "releases": {
-    "workflow": "ci.yml",
+    "workflow": "release.yml",
     "versioned": true
   },
   "automations": {

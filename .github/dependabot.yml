@@ -2,8 +2,8 @@
 # tinkerbench-studio/github-infra (config/repositories/drawing-board.yaml) and
 # reuse this configuration.
 #
-# A Dependabot pull request changes dependencies only, never `version`: the
-# release job raises that after the merge, as for any other pull request.
+# A Dependabot pull request changes dependencies only, never `version`: a
+# release on demand raises that (release.yml), as for any other pull request.
 version: 2
 updates:
   - package-ecosystem: npm

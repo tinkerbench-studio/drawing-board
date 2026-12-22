@@ -544,20 +544,34 @@ newer. Hooks are bundled with it already.
 
 ### Releasing
 
-A pull request never changes the version: the `version` job in `ci.yml` (`version-check` from `tinkerbench-studio/github-actions`) fails one that
-changes `version` in `package.json` or `plugin/.claude-plugin/plugin.json`. After the merge to `main`, the `release` job raises the version itself
-(`version-raise`), commits the raise to `main`, tags it `v<version>`, cuts a GitHub release and publishes the package to GitHub Packages. The package
-and the plugin keep separate versions: the package's is raised when `/src/**`, `package.json`, `package-lock.json` or `/plugin/**` changed (the tag and
-what is published), the plugin's when `/plugin/**` changed. The raise is a patch; label the pull request `release:minor` or `release:major` for the
-package's version to raise that part instead (any other `release:` label fails the job). Merges are released one at a time, so two in a row get two
-versions.
+A pull request never changes the version, a merge publishes a prerelease, and a release is cut on demand with a part (patch, minor or major): the same
+process as the tick-it mod's. All of it is `.github/workflows/release.yml`.
 
-The plugin marketplace pins this repository by that tag. A published release makes a Ready ticket in
+1. **A pull request leaves both versions as they are.** The `version` job (`version-check` from `tinkerbench-studio/github-actions`) fails one that
+   changes `version` in `package.json` or `plugin/.claude-plugin/plugin.json`.
+2. **A merge publishes a prerelease.** When it changed `/src/**`, `package.json`, `package-lock.json` or `/plugin/**`, and the tests pass on `main`, the
+   `prerelease` job commits `<next patch of the last full release>-pre.<n>` on top of the merge, tags that commit, pushes the tag and nothing else,
+   publishes the package under the npm dist-tag `pre` and makes a GitHub prerelease. `main` keeps the last full release's version.
+3. **A release is cut on demand**, from Tick-it (`cut_release`), or by hand with `gh workflow run release.yml -f part=patch` (or `minor`, `major`). The
+   `dispatch` job tests `main`, raises the version from the last full release, commits that to `main`, publishes the package as `latest`, tags the commit
+   `v<version>` and cuts the GitHub release. It refuses, changing nothing, when `main` has moved since it was asked or nothing was changed since the last
+   release. After `v0.9.0`, `v0.9.1-pre.1` and `v0.9.1-pre.2`, part `patch` releases `0.9.1` and part `minor` releases `0.10.0`.
+
+The package and the plugin keep separate versions. The part, the tag and what is published are the package's. The plugin's goes up a patch in a release
+when `/plugin/**` changed since the last one, and in a prerelease carries the package's `-pre.<n>`.
+
+Label a pull request `release:minor` or `release:major` when it needs more than a patch: Tick-it suggests the largest part among the held pull requests.
+
+To try a prerelease, install `@tinkerbench-studio/drawing-board@pre` (or the exact version). The marketplace pins only a full release.
+
+If the publish fails after the raise reached `main`, there is no tag or release and the tickets stay held. Run the release again: it takes the next
+number.
+
+The plugin marketplace pins this repository by the full release's tag. A published release makes a Ready ticket in
 `tinkerbench-studio/marketplace`, "Pin drawing-board to <tag>", whose work is to run its `pin.yml`; the rule is `.tick-it/config.json`
 (`Ticket to pin in the marketplace`). The marketplace must list this repository under `automations.accepts`, or the ticket is refused
-(tinkerbench-studio/marketplace#TCK-12). The `releases` section of the same file is what makes Tick-it record the release, and with it a
-merged ticket waits in Deployment until a release is published: a merge that releases nothing waits for the next one. The release is cut
-by the merge, not from Tick-it, since `ci.yml` has no `workflow_dispatch`.
+(tinkerbench-studio/marketplace#TCK-12). The `releases` section of the same file names `release.yml`, so Tick-it holds each merged ticket in Deployment
+and moves it to Done when a full release is published; a prerelease moves none.
 
 ## The commands a project provides
 
