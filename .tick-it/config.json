@@ -1,0 +1,29 @@
+{
+  "releases": {
+    "workflow": "ci.yml",
+    "versioned": true
+  },
+  "automations": {
+    "rules": [
+      {
+        "name": "Ticket to pin in the marketplace",
+        "on": "release.published",
+        "steps": [
+          {
+            "kind": "ticket",
+            "repository": "tinkerbench-studio/marketplace",
+            "title": "Pin drawing-board to {tag}",
+            "description": "drawing-board released {tag} ({url}). Move the `drawing-board` entry of `.claude-plugin/marketplace.json` to this tag, as the marketplace README's \"How a pin lands\" says: run `pin.yml` with `plugin` `drawing-board` and `ref` `{tag}`.",
+            "size": "XS",
+            "status": "Ready",
+            "acceptance": [
+              "The drawing-board entry of .claude-plugin/marketplace.json has ref {tag}",
+              "claude plugin validate . passes on the marketplace"
+            ],
+            "labels": ["release"]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -514,8 +514,14 @@ changes `version` in `package.json` or `plugin/.claude-plugin/plugin.json`. Afte
 and the plugin keep separate versions: the package's is raised when `/src/**`, `package.json`, `package-lock.json` or `/plugin/**` changed (the tag and
 what is published), the plugin's when `/plugin/**` changed. The raise is a patch; label the pull request `release:minor` or `release:major` for the
 package's version to raise that part instead (any other `release:` label fails the job). Merges are released one at a time, so two in a row get two
-versions. The plugin marketplace pins this repository by that tag, so after a release change the `drawing-board` `ref` in
-`tinkerbench-studio/marketplace` to it by hand.
+versions.
+
+The plugin marketplace pins this repository by that tag. A published release makes a Ready ticket in
+`tinkerbench-studio/marketplace`, "Pin drawing-board to <tag>", whose work is to run its `pin.yml`; the rule is `.tick-it/config.json`
+(`Ticket to pin in the marketplace`). The marketplace must list this repository under `automations.accepts`, or the ticket is refused
+(tinkerbench-studio/marketplace#TCK-12). The `releases` section of the same file is what makes Tick-it record the release, and with it a
+merged ticket waits in Deployment until a release is published: a merge that releases nothing waits for the next one. The release is cut
+by the merge, not from Tick-it, since `ci.yml` has no `workflow_dispatch`.
 
 ## The commands a project provides
 
