@@ -108,7 +108,7 @@ export const storyShot = async (options: StoryShotOptions, browserOptions: Launc
  * Runs in the browser: the two pictures with what changed outlined in red, and how many regions on each side. The
  * rows are lined up first (the longest common run of identical rows), so a change that pushes the rest of a page down
  * outlines only the change, not everything below it; then each band of unmatched rows is outlined over the content it
- * holds. Columns left of `fromX` (a sidebar that is the same on both sides) are left out.
+ * holds, or across the whole width when its rows are all plain (a background colour that changed). Columns left of `fromX` (a sidebar that is the same on both sides) are left out.
  */
 const outlineChanges = async ([beforeUrl, afterUrl, fromX]: [string, string, number]) => {
   const load = (url: string) => new Promise<HTMLImageElement>(done => Object.assign(new Image(), { onload: (e: Event) => done(e.target as HTMLImageElement), src: url }))
@@ -171,7 +171,9 @@ const outlineChanges = async ([beforeUrl, afterUrl, fromX]: [string, string, num
             left = Math.min(left, x)
             right = Math.max(right, x)
           }
-      if (right >= left) regions.push([Math.max(0, left - 4), Math.max(0, y - 4), Math.min(width, right + 5), Math.min(height, end + 5)])
+      // Plain rows hold no such column, and are still a change: outline the whole width.
+      if (right < left) [left, right] = [fromX, width - 1]
+      regions.push([Math.max(0, left - 4), Math.max(0, y - 4), Math.min(width, right + 5), Math.min(height, end + 5)])
       y = end + 1
     }
     side.ctx.lineWidth = 2
