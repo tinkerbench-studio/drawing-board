@@ -66,6 +66,8 @@ compares against that list. The one exception is an entry marked `"unchanged": t
 its before and after identical. When a change touches many views, compare them all locally first and ask for the list again (the
 package README, "Marking views unchanged"). A name is `story-<id>-<variant>` for a story or `<page>-<variant>` for a page, and the
 variant is a theme or `phone`; name each file so (`story-shot <dir> <id> story-<id>` writes `story-<id>-dark.png` and the rest; `page-shots` writes `<page>-<variant>.png`).
+With no `themes` the variants are `default` and `phone`, which neither command writes by itself: the package README, "Marking views unchanged",
+says how to name those files.
 
 **The browser.** The commands find a Chromium themselves: `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, then
 the project's `chromium` setting, then playwright-core's own, then the known places, among them a
