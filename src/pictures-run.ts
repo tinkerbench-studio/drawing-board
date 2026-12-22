@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 
 import type { Config } from './config.ts'
+import type { Compared } from './compared.ts'
 import { chosenChromium, fallbackChromium, noChromium, thisMachine, type ChromiumChoice, type Machine } from './chromium.ts'
 import { changeNote, compareFile, CONTENT_TYPES, pairPictures, storybookBase, storyIds, storyUrl, storyVariants, type CompareOptions, type StoryShotOptions } from './pictures.ts'
 
@@ -187,11 +188,14 @@ const outlineChanges = async ([beforeUrl, afterUrl, fromX]: [string, string, num
   }
   const regionsBefore = outline(a, changedA)
   const regionsAfter = outline(b, changedB)
-  return { before: a.canvas.toDataURL(), after: b.canvas.toDataURL(), regionsBefore, regionsAfter }
+  // Pixel for pixel over the whole picture, `fromX` or not: the outlines can miss a change of a plain colour.
+  const [pa, pb] = [new Uint32Array(a.data.data.buffer), new Uint32Array(b.data.data.buffer)]
+  const same = a.data.width === b.data.width && a.data.height === b.data.height && pa.every((px, i) => px === pb[i])
+  return { before: a.canvas.toDataURL(), after: b.canvas.toDataURL(), regionsBefore, regionsAfter, identical: same }
 }
 
-/** Each picture in both folders, before beside after under banners, with what changed outlined; returns the regions found per picture. */
-export const comparePictures = async (options: CompareOptions, browserOptions: LaunchOptions = {}): Promise<Record<string, number>> => {
+/** Each picture in both folders, before beside after under banners, with what changed outlined; returns the regions found per picture, and tells `onPair` whether each pair is identical. */
+export const comparePictures = async (options: CompareOptions, browserOptions: LaunchOptions = {}, onPair?: (pair: Compared) => void): Promise<Record<string, number>> => {
   const [before, after, out] = [options.before, options.after, options.out].map(p => resolve(p)) as [string, string, string]
   const image = (path: string) => `data:image/png;base64,${readFileSync(path).toString('base64')}`
   const banner = (colour: string, text: string) => `<div style="background:${colour};color:#fff;font:600 13px system-ui;padding:6px 10px">${text}</div>`
@@ -209,6 +213,7 @@ export const comparePictures = async (options: CompareOptions, browserOptions: L
       await tab.screenshot({ path: join(out, compareFile(name)), fullPage: true })
       await tab.close()
       found[name] = marked.regionsBefore + marked.regionsAfter
+      onPair?.({ name: picture, identical: marked.identical, after: join(after, name) })
       console.log(`${compareFile(name)}: ${changeNote(marked.regionsBefore + marked.regionsAfter)}`)
     }
   } finally {
