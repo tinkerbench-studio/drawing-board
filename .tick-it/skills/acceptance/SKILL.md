@@ -3,8 +3,8 @@ name: acceptance
 base: acceptance
 ---
 
-- Files this repository expects to change together, which are not a finding: `package.json` with `package-lock.json` (the version), a command or hook change with its test, `README.md` and `plugin/skills/*` wording for it, and `dist/` is never committed.
-- A pull request that changes the package raises `version` in `package.json` (the release job tags it after the merge); a missing or already-released version is a finding.
+- Files this repository expects to change together, which are not a finding: `package.json` with `package-lock.json` (dependencies), a command or hook change with its test, `README.md` and `plugin/skills/*` wording for it, and `dist/` is never committed.
+- The versions (`package.json`, `plugin/.claude-plugin/plugin.json`) are raised by a release on demand, not by a pull request; a merge itself only publishes a prerelease. A pull request that changes either fails the `version` check, and a missing raise is not a finding.
 
 - Fetch the base branch (`origin/main`) before judging the diff. A defect another reviewer owns is raised once, by that reviewer.
 

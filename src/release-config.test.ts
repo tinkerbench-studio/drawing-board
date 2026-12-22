@@ -8,7 +8,7 @@ const config = JSON.parse(readFileSync(new URL('../.tick-it/config.json', import
 
 describe('the release that pins drawing-board in the marketplace', () => {
   it('has a versioned releases section naming the workflow that releases', () => {
-    expect(config.releases).toEqual({ workflow: 'ci.yml', versioned: true })
+    expect(config.releases).toEqual({ workflow: 'release.yml', versioned: true })
   })
 
   it('makes a Ready XS ticket in the marketplace to run pin.yml on a published release', () => {
@@ -29,6 +29,6 @@ describe('the release that pins drawing-board in the marketplace', () => {
   it('is what the README says, with no pin to move by hand', () => {
     expect(releasing).toContain('A published release makes a Ready ticket')
     expect(releasing).toContain('"Pin drawing-board to <tag>"')
-    expect(releasing).not.toMatch(/`ref`|by hand/)
+    expect(releasing).not.toMatch(/`ref`|pin\w* by hand/)
   })
 })

@@ -1,0 +1,128 @@
+// Holds .github/workflows/release.yml: a pull request changes no version, a merge only publishes a prerelease, and a full release is cut on demand.
+// The version steps are run for real, on a throwaway repository, because the tag list and the plugin's prerelease number are shell.
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+const workflow = read('.github/workflows/release.yml')
+const [header = '', body = ''] = workflow.split(/^jobs:\n/m)
+const jobs = new Map(
+  body
+    .split(/^ {2}(?=[a-z]+:\n)/m)
+    .filter((j) => /^[a-z]+:\n/.test(j))
+    .map((j) => [j.slice(0, j.indexOf(':')), j]),
+)
+const job = (name: string) => jobs.get(name) ?? ''
+const steps = (name: string) => job(name).split(/^ {6}- /m).slice(1)
+/** The shell of the step with this name. */
+const script = (name: string, step: string) => {
+  const text = steps(name).find((s) => s.startsWith(`name: ${step}\n`)) ?? ''
+  const block = /^ {8}run: \|\n((?: {10}.*\n)+)/m.exec(text)?.[1]?.replace(/^ {10}/gm, '')
+  const found = block ?? /^ {8}run: (.*)$/m.exec(text)?.[1]
+  if (!found) throw new Error(`no step "${step}" with a script in ${name}`)
+  return found
+}
+
+const made: string[] = []
+const folder = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'release-workflow-'))
+  made.push(dir)
+  return dir
+}
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+describe('the pull request check', () => {
+  it('checks each of the two versions in a step of its own', () => {
+    expect(job('version')).toContain("if: github.event_name == 'pull_request'")
+    expect([...job('version').matchAll(/copies: (.*)/g)].map((m) => m[1])).toEqual(['package.json', 'plugin/.claude-plugin/plugin.json'])
+  })
+})
+
+describe('a merge', () => {
+  it('pushes the tag and nothing to main', () => {
+    expect([...job('prerelease').matchAll(/git push .*/g)].map((m) => m[0])).toEqual(['git push origin "refs/tags/v$VERSION"'])
+  })
+
+  it('publishes under pre and releases a prerelease that is not the latest', () => {
+    expect([...job('prerelease').matchAll(/npm publish.*/g)].map((m) => m[0])).toEqual(['npm publish --tag pre'])
+    expect(job('prerelease')).toMatch(/gh release create .* --prerelease --latest=false/)
+  })
+
+  it('commits, publishes and releases only when the version was written', () => {
+    const acting = steps('prerelease').filter((s) => /git (commit|push)|npm publish|gh release create/.test(s))
+    expect(acting).toHaveLength(3)
+    for (const step of acting) expect(step).toContain("if: steps.package.outputs.raised == 'true'")
+  })
+
+  it("gives the plugin's raised version the package's prerelease number", () => {
+    const cwd = folder()
+    execFileSync('mkdir', ['-p', join(cwd, 'plugin/.claude-plugin')])
+    const manifest = join(cwd, 'plugin/.claude-plugin/plugin.json')
+    writeFileSync(manifest, read('plugin/.claude-plugin/plugin.json').replace(/"version": "[^"]+"/, '"version": "0.2.4"'))
+    execFileSync('bash', ['-euo', 'pipefail', '-c', script('prerelease', "Give the plugin's version the package's prerelease number")], {
+      cwd,
+      env: { ...process.env, VERSION: '0.9.1-pre.12', PLUGIN_VERSION: '0.2.4' },
+    })
+    expect(JSON.parse(readFileSync(manifest, 'utf8')).version).toBe('0.2.4-pre.12')
+  })
+})
+
+describe('a release on demand', () => {
+  it('takes the inputs Tick-it sends, with the three parts', () => {
+    expect(header).toContain('options: [patch, minor, major]')
+    for (const input of ['part', 'sha', 'release']) expect(header).toMatch(new RegExp(`^ {6}${input}:$`, 'm'))
+    expect(header).toMatch(/^run-name: .*inputs\.release/m)
+  })
+
+  it('makes every refusal before it commits', () => {
+    const commit = job('dispatch').indexOf('git commit')
+    const refusals = [...job('dispatch').matchAll(/::error::Refused/g)].map((m) => m.index)
+    expect(refusals).toHaveLength(6)
+    for (const at of refusals) expect(at).toBeLessThan(commit)
+  })
+
+  it('pushes main, then publishes, then releases, so a failed publish leaves no release', () => {
+    const at = ['git push origin HEAD:main', 'run: npm publish\n', 'gh release create'].map((words) => job('dispatch').indexOf(words))
+    expect(at.every((n) => n > 0)).toBe(true)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+  })
+})
+
+describe('both', () => {
+  it.each(['prerelease', 'dispatch'])('%s waits for the tests and runs one at a time', (name) => {
+    expect(job(name)).toContain('needs: test')
+    expect(job(name)).toMatch(/concurrency:\n {6}group: release\n {6}cancel-in-progress: false/)
+  })
+
+  it.each(['prerelease', 'dispatch'])('%s raises from the last full release, whatever prereleases there are', (name) => {
+    const cwd = folder()
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim()
+    git('init', '-q')
+    for (const tag of ['v0.9.0', 'v0.10.0', 'v0.10.1-pre.1', 'v0.10.1-pre.10']) {
+      git('commit', '-q', '--allow-empty', '-m', tag)
+      git('tag', tag)
+    }
+    const output = join(cwd, 'output')
+    execFileSync('bash', ['-euo', 'pipefail', '-c', script(name, 'Find the last full release')], { cwd, env: { ...process.env, GITHUB_OUTPUT: output } })
+    expect(readFileSync(output, 'utf8')).toContain(`commit=${git('rev-list', '-n', '1', 'v0.10.0')}`)
+  })
+
+  it('puts no expression inside a script', () => {
+    for (const name of jobs.keys())
+      for (const step of steps(name)) expect(/^ {8}run: ([\s\S]*?)(?=^ {8}\w|(?![\s\S]))/m.exec(step)?.[1] ?? '').not.toContain('${{')
+  })
+})
+
+describe('the README', () => {
+  it('says what a pull request, a merge and a release each do', () => {
+    const releasing = read('README.md').split('\n### Releasing\n')[1]?.split('\n## ')[0] ?? ''
+    for (const words of ['A pull request leaves both versions as they are', 'A merge publishes a prerelease', 'A release is cut on demand', '`main` keeps the last full release'])
+      expect(releasing).toContain(words)
+  })
+})
