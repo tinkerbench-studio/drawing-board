@@ -57,6 +57,15 @@ describe.skipIf(chromium === undefined)('compare-pictures in Chromium', () => {
     expect(found['page.png']).toBeGreaterThan(0)
     expect(readdirSync(out).sort()).toEqual(['page-before-after.png', 'same-before-after.png'])
   })
+
+  it('outlines a plain background colour that changed across the whole width', { timeout: 60000 }, async () => {
+    const before = await pictures({ 'plain.png': '' })
+    const after = await pictures({ 'plain.png': '<div style="position:fixed;inset:0;background:#ddd"></div>' })
+    const out = join(mkdtempSync(join(tmpdir(), 'drawing-board-out-')), 'compared')
+    const found = await comparePictures({ before, after, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
+    // One region on each side; the AFTER banner says "no visible change" when its side has none.
+    expect(found['plain.png']).toBe(2)
+  })
 })
 
 describe('story-shot', () => {
