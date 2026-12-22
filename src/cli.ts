@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { forgetComparison, markUnchanged, recordComparisons, type Compared } from './compared.ts'
 import { canvasOption, CONFIG_FILE, LEGACY_CONFIG_FILE, loadConfig, snapshotConfigs, type Config } from './config.ts'
 import { findBoards } from './find.ts'
 import { parseChanged, requiredPictures } from './required-pictures.ts'
@@ -152,17 +153,31 @@ const changedPaths = (config: Config, argv: readonly string[]): string[] => {
   return parseChanged(diff.stdout)
 }
 
-/** Prints the stories and pages the changed paths touch and the pictures they need, as JSON; prints nothing when anything fails. */
-const requiredPicturesCommand = async (config: Config, argv: readonly string[]) => {
-  const changed = changedPaths(config, argv)
+/** The entry files of each page, from the `pageSources()` hook; none with no hook. */
+const pageEntries = async (config: Config): Promise<Record<string, readonly string[]>> => {
   const hooks = await loadHooks(config)
-  let pages: Record<string, readonly string[]> = {}
   try {
-    pages = (await hooks.pageSources?.({ config, canvas: project(config) })) ?? {}
+    return (await hooks.pageSources?.({ config, canvas: project(config) })) ?? {}
   } catch (error) {
     throw new SnapshotError(`The pageSources() hook threw: ${(error as Error).message}`)
   }
-  console.log(JSON.stringify(requiredPictures(config, changed, pages), null, 2))
+}
+
+/** Prints the stories and pages the changed paths touch and the pictures they need, as JSON; prints nothing when anything fails. */
+const requiredPicturesCommand = async (config: Config, argv: readonly string[]) => {
+  const changed = changedPaths(config, argv)
+  const pages = await pageEntries(config)
+  console.log(JSON.stringify(markUnchanged(config, requiredPictures(config, changed, pages), pages), null, 2))
+}
+
+/** Keeps what compare-pictures found the same, for required-pictures. The pictures are made by now, so a failure here is a warning. */
+const keepComparisons = async (config: Config, compared: readonly Compared[]) => {
+  try {
+    const stale = recordComparisons(config, compared, await pageEntries(config))
+    for (const name of stale) console.warn(`warning: ${name} is not kept as unchanged: a file it is drawn from is newer than its after picture. Take the picture again and compare.`)
+  } catch (error) {
+    console.warn(`warning: no comparison was kept, so required-pictures marks nothing unchanged from this run: ${(error as Error).message}`)
+  }
 }
 
 const USAGE = `Usage: drawing-board <snapshot|check|index|report> [--config <file>] [--canvas <id>]
@@ -184,9 +199,18 @@ Settings come from the nearest ${CONFIG_FILE} (or ${LEGACY_CONFIG_FILE}), every 
 const browserCommand = async (command: string, argv: readonly string[], config: () => Config) => {
   if (command === 'story-shot' || command === 'compare-pictures' || command === 'browser') {
     const run = await import('./pictures-run.ts')
-    const options = run.launchOptions(config())
+    const loaded = config()
+    const options = run.launchOptions(loaded)
     if (command === 'story-shot') return run.storyShot(storyShotOptions(argv), options)
-    if (command === 'compare-pictures') return void (await run.comparePictures(compareOptions(argv), options))
+    if (command === 'compare-pictures') {
+      const compared: Compared[] = []
+      await run.comparePictures(compareOptions(argv), options, pair => {
+        // At once, so a run that fails part way leaves no earlier answer for a pair it has looked at.
+        forgetComparison(loaded.root, pair.name)
+        compared.push(pair)
+      })
+      return await keepComparisons(loaded, compared)
+    }
     const chosen = await run.whichChromium(options)
     return void console.log(`${chosen.path ?? "playwright-core's own browser"} (${chosen.source})`)
   }

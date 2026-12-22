@@ -62,7 +62,9 @@ the package, so a project has them all (some projects also give them script name
 **Which pictures.** When the project has `drawing-board required-pictures` (give it the changed paths on stdin,
 or `--base <ref>`), make and upload exactly the `name`s it prints under `required`, one picture each (its
 `touched` says which story or page each is for), no more and no fewer: a gate that checks the uploads
-compares against that list. A name is `story-<id>-<variant>` for a story or `<page>-<variant>` for a page, and the
+compares against that list. The one exception is an entry marked `"unchanged": true`, which needs no upload: `compare-pictures` found
+its before and after identical. When a change touches many views, compare them all locally first and ask for the list again (the
+package README, "Marking views unchanged"). A name is `story-<id>-<variant>` for a story or `<page>-<variant>` for a page, and the
 variant is a theme or `phone`; name each file so (`story-shot <dir> <id> story-<id>` writes `story-<id>-dark.png` and the rest; `page-shots` writes `<page>-<variant>.png`).
 
 **The browser.** The commands find a Chromium themselves: `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, then

@@ -85,10 +85,10 @@ prints the one they would start and why:
 | `drawing-board layout [--board <Board>.dc.html] [--storybook <dir>] [--story-id <id>] [--width N] [--tolerance N] [--attr <attribute>] [--origin <selector>]` | Where the named landmarks sit on each board and on its story, measured from the top left of the screen at one width and in one font. A landmark is an element marked `data-landmark="name"` on the board and on the component the story draws (`--attr` names another attribute; `--origin` a selector to measure from, when the screen sits at an offset). Two boxes within `--tolerance` pixels (2 by default) are the same; each is reported as same, moved, resized, or on one side only. Writes `<out>/layout/layout.md`, and for every screen outside tolerance or with nothing marked a picture of each side (`<Board>-board.png`, `<Board>-story.png`). Advisory: it never sets an exit code. A board whose story cannot be drawn is listed as not measured |
 | `drawing-board compare [--storybook <dir>]` | Each board a story shows beside that story from the built Storybook, compared by wording: the headings, buttons, links, labels and list items only on one side, leaving values out (`decided` in a map entry keeps an agreed difference apart). An element's text is its parts joined with a space, but none where a `/` meets the join, so an `owner/name` split across elements reads as one name. With the `compare` setting's options on, it also says whether the shared texts come in the same order and which state of the story is closest (below). The story's markup comes from the project's `storyMarkup()` hook (below) when it returns some, else from the built Storybook, which is then read only if a story needs it. Writes `<out>/compare.md` |
 | `drawing-board page-shots [--only page,page] [--theme <theme>] [--mark <selector>] [--out <dir>]` | The pages the project's `pages()` hook returns, each in every theme (set as `data-theme` on `<html>`) and a 390 px phone in the first; with no themes, as it is and its phone. Writes `<out>/pages/<page>-<variant>.png` |
-| `drawing-board required-pictures [--base <ref>]` | The stories and pages a diff touches and the pictures each needs, as JSON on stdout: `{ "touched": [{ "kind": "story"\|"page", "id", "file" }], "required": [{ "for": "<id>", "name": "<base>-<variant>" }] }`. The changed paths come from stdin, one per line, or from `git diff --name-only <ref>...HEAD` with `--base`. A story (found by the `stories` globs; its id is its title in lower case with dashes, `UI/Card` is `ui-card`) is touched when its file, or a file it imports directly or through other imports, is in the diff, and every story is touched by a change to `.storybook/preview.*`. A page is touched the same way through the entry files the `pageSources()` hook returns (below); **with no `pageSources()` hook no page is ever touched**. Relative imports only; a folder with the same name as a file never stands in for the file. The names are `story-<id>-<variant>` and `<page>-<variant>`, the variants each of `themes` and `phone`, or `default` and `phone` when `themes` is empty. Any failure (an unreadable file, a hook that throws, a bad `--base`) exits 1 with the reason on stderr and nothing on stdout. A repository points its Tick-it `design.requiredPictures` at it (tinkerbench-studio/tick-it#TCK-1690) |
+| `drawing-board required-pictures [--base <ref>]` | The stories and pages a diff touches and the pictures each needs, as JSON on stdout: `{ "touched": [{ "kind": "story"\|"page", "id", "file" }], "required": [{ "for": "<id>", "name": "<base>-<variant>", "unchanged"?: true }] }`. A picture marked `unchanged` renders the same and needs no upload ("Marking views unchanged", below). The changed paths come from stdin, one per line, or from `git diff --name-only <ref>...HEAD` with `--base`. A story (found by the `stories` globs; its id is its title in lower case with dashes, `UI/Card` is `ui-card`) is touched when its file, or a file it imports directly or through other imports, is in the diff, and every story is touched by a change to `.storybook/preview.*`. A page is touched the same way through the entry files the `pageSources()` hook returns (below); **with no `pageSources()` hook no page is ever touched**. Relative imports only; a folder with the same name as a file never stands in for the file. The names are `story-<id>-<variant>` and `<page>-<variant>`, the variants each of `themes` and `phone`, or `default` and `phone` when `themes` is empty. Any failure (an unreadable file, a hook that throws, a bad `--base`) exits 1 with the reason on stderr and nothing on stdout. A repository points its Tick-it `design.requiredPictures` at it (tinkerbench-studio/tick-it#TCK-1690) |
 | `drawing-board browser` | The Chromium the commands below would start and where it was found: the variable, the `chromium` setting, playwright-core's own or a known place ("Which Chromium", below). Fails, listing every path it looked in, when there is none |
 | `drawing-board story-shot <storybook-static-dir> <story-id> <out.png> [--width N] [--theme light\|dark]` | One story from a built Storybook, on its own page. With neither flag it writes `<out>-dark.png`, `<out>-light.png` and `<out>-phone.png` (dark, 390 px); the theme is passed as Storybook's `theme` global. `--list` prints the story ids |
-| `drawing-board compare-pictures <before-dir> <after-dir> <out-dir> [--from-x N] [--left BEFORE] [--right AFTER]` | Each picture in both folders, paired by name, before beside after under banners, with what changed outlined in red. The rows are lined up first, so a change that pushes a page down outlines only the change |
+| `drawing-board compare-pictures <before-dir> <after-dir> <out-dir> [--from-x N] [--left BEFORE] [--right AFTER]` | Each picture in both folders, paired by name, before beside after under banners, with what changed outlined in red. The rows are lined up first, so a change that pushes a page down outlines only the change. It also keeps which pairs are identical, for `required-pictures` ("Marking views unchanged", below) |
 
 ### Which Chromium
 
@@ -135,6 +135,34 @@ a loaded config's.
 
 A fix's before and after: run `page-shots` (or `story-shot`) in a worktree of the merge base and on
 the branch, then `compare-pictures` the two folders.
+
+### Marking views unchanged
+
+A change to a shared file, a stylesheet say, can touch hundreds of stories and pages and alter only a few.
+`required-pictures` renders nothing itself (it has to answer in seconds): it marks a picture `"unchanged": true` when
+`compare-pictures` has found its before and after identical on this machine.
+
+1. In a worktree of the merge base, make each picture under the name `required-pictures` prints:
+   `story-shot <built-storybook> <story-id> before/story-<id>` for a story, `page-shots` for the pages.
+2. On the branch, with your last edit made, build again and make the same pictures into `after/`.
+3. From the project folder on the branch: `drawing-board compare-pictures before after out`.
+4. `drawing-board required-pictures --base origin/main` now marks the identical ones. Make uploads only for the rest.
+
+`<id>` is the one in `required` (`ui-card`); the `<story-id>` you shoot is one of that title's stories
+(`story-shot <dir> --list`). `page-shots` writes into `<out>/pages/`, which is the folder to compare for pages.
+
+A picture is marked only when all of these hold:
+
+- Every pixel of the pair is the same, whatever `--from-x` leaves out of the outlines.
+- The after picture is newer than every file the view is drawn from (`compare-pictures` warns about one that is not).
+  It cannot tell that the Storybook or the build you shot was older than your last edit, so build after it.
+- Those files are still as they were when compared. They are: a story's file, or a page's `pageSources()` entries,
+  and what they import by relative path; for a story also every file of the project's `.storybook` folders and what
+  those import; and `package.json` and the lockfile. A file reached only through a package, a path alias, a CSS
+  `url()` or `import.meta.glob` is not followed, so after editing one, shoot and compare again.
+
+What is kept is under `node_modules/.cache/drawing-board/compared/`, one small file per picture: delete the folder to
+forget it all. A fresh install or clone has none, so nothing is marked there.
 
 A board's differences file, `<snapshot>/differences/<Board>.json`, is optional: `{ "fixture"?,
 "differences": [{ "title", "detail", "board": "<selector>" | null, "story": "<selector>" | null }],
@@ -391,6 +419,7 @@ export const pages = () => ({ home: renderHome(sample) })
 /**
  * Optional. The entry files of each page, from the project folder, for drawing-board required-pictures: a page is
  * touched when what its entries import reaches a changed file. Without it, no page is touched.
+ * compare-pictures reads it too, to know which files each page is drawn from.
  */
 export const pageSources = () => ({ home: ['src/pages/Home.tsx'] })
 
