@@ -549,16 +549,16 @@ process as the tick-it mod's. All of it is `.github/workflows/release.yml`.
 
 1. **A pull request leaves both versions as they are.** The `version` job (`version-check` from `tinkerbench-studio/github-actions`) fails one that
    changes `version` in `package.json` or `plugin/.claude-plugin/plugin.json`.
-2. **A merge publishes a prerelease.** When it changed `/src/**`, `package.json`, `package-lock.json` or `/plugin/**`, and the tests pass on `main`, the
+2. **A merge publishes a prerelease.** When it changed `src/` (test files aside), `package.json`, `package-lock.json` or `plugin/`, and the tests pass on `main`, the
    `prerelease` job commits `<next patch of the last full release>-pre.<n>` on top of the merge, tags that commit, pushes the tag and nothing else,
    publishes the package under the npm dist-tag `pre` and makes a GitHub prerelease. `main` keeps the last full release's version.
 3. **A release is cut on demand**, from Tick-it (`cut_release`), or by hand with `gh workflow run release.yml -f part=patch` (or `minor`, `major`). The
    `dispatch` job tests `main`, raises the version from the last full release, commits that to `main`, publishes the package as `latest`, tags the commit
-   `v<version>` and cuts the GitHub release. It refuses, changing nothing, when `main` has moved since it was asked or nothing was changed since the last
-   release. After `v0.9.0`, `v0.9.1-pre.1` and `v0.9.1-pre.2`, part `patch` releases `0.9.1` and part `minor` releases `0.10.0`.
+   `v<version>` and cuts the GitHub release. It refuses, changing nothing, when `main` has moved since it was asked or nothing that ships was changed since the
+   last release. After `v0.9.0`, `v0.9.1-pre.1` and `v0.9.1-pre.2`, part `patch` releases `0.9.1` and part `minor` releases `0.10.0`.
 
-The package and the plugin keep separate versions. The part, the tag and what is published are the package's. The plugin's goes up a patch in a release
-when `/plugin/**` changed since the last one, and in a prerelease carries the package's `-pre.<n>`.
+The package and the plugin are released under one version, the tag's: the release writes the package's version into `plugin.json`. The part is the
+package's. A change to test files alone makes no tag.
 
 Label a pull request `release:minor` or `release:major` when it needs more than a patch: Tick-it suggests the largest part among the held pull requests.
 
