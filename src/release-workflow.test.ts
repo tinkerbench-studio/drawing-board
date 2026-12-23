@@ -1,9 +1,9 @@
 // Holds .github/workflows/release.yml: a pull request changes no version, a merge only publishes a prerelease, and a full release is cut on demand.
-// The version steps are run for real, on a throwaway repository, because the tag list and the plugin's prerelease number are shell.
+// The version steps are run for real, on a throwaway repository, because the tag list, the check for a change and the plugin's version are shell.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -58,18 +58,6 @@ describe('a merge', () => {
     expect(acting).toHaveLength(3)
     for (const step of acting) expect(step).toContain("if: steps.package.outputs.raised == 'true'")
   })
-
-  it("gives the plugin's raised version the package's prerelease number", () => {
-    const cwd = folder()
-    execFileSync('mkdir', ['-p', join(cwd, 'plugin/.claude-plugin')])
-    const manifest = join(cwd, 'plugin/.claude-plugin/plugin.json')
-    writeFileSync(manifest, read('plugin/.claude-plugin/plugin.json').replace(/"version": "[^"]+"/, '"version": "0.2.4"'))
-    execFileSync('bash', ['-euo', 'pipefail', '-c', script('prerelease', "Give the plugin's version the package's prerelease number")], {
-      cwd,
-      env: { ...process.env, VERSION: '0.9.1-pre.12', PLUGIN_VERSION: '0.2.4' },
-    })
-    expect(JSON.parse(readFileSync(manifest, 'utf8')).version).toBe('0.2.4-pre.12')
-  })
 })
 
 describe('a release on demand', () => {
@@ -111,6 +99,42 @@ describe('both', () => {
     const output = join(cwd, 'output')
     execFileSync('bash', ['-euo', 'pipefail', '-c', script(name, 'Find the last full release')], { cwd, env: { ...process.env, GITHUB_OUTPUT: output } })
     expect(readFileSync(output, 'utf8')).toContain(`commit=${git('rev-list', '-n', '1', 'v0.10.0')}`)
+  })
+
+  it.each(['prerelease', 'dispatch'])("%s gives the plugin the package's version", (name) => {
+    const cwd = folder()
+    execFileSync('mkdir', ['-p', join(cwd, 'plugin/.claude-plugin')])
+    const manifest = join(cwd, 'plugin/.claude-plugin/plugin.json')
+    writeFileSync(manifest, read('plugin/.claude-plugin/plugin.json'))
+    execFileSync('bash', ['-euo', 'pipefail', '-c', script(name, "Give the plugin the package's version")], {
+      cwd,
+      env: { ...process.env, VERSION: '0.9.2-pre.12' },
+    })
+    expect(JSON.parse(readFileSync(manifest, 'utf8'))).toEqual({ ...JSON.parse(read('plugin/.claude-plugin/plugin.json')), version: '0.9.2-pre.12' })
+  })
+
+  it.each(['prerelease', 'dispatch'])('%s raises a version only when something that ships changed', (name) => {
+    const cwd = folder()
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim()
+    const changed = (...paths: string[]) => {
+      const since = git('rev-parse', 'HEAD')
+      for (const path of paths) {
+        execFileSync('mkdir', ['-p', dirname(join(cwd, path))])
+        writeFileSync(join(cwd, path), since)
+      }
+      git('add', '-A')
+      git('commit', '-q', '-m', 'change')
+      const output = join(folder(), 'output')
+      writeFileSync(output, '')
+      execFileSync('bash', ['-euo', 'pipefail', '-c', script(name, 'Look for a change to what ships')], { cwd, env: { ...process.env, SINCE: since, GITHUB_OUTPUT: output } })
+      return readFileSync(output, 'utf8').includes('changed=true')
+    }
+    git('init', '-q')
+    git('commit', '-q', '--allow-empty', '-m', 'start')
+    expect(changed('src/cli.test.ts', 'src/deep/er.test.ts', 'README.md', '.github/workflows/release.yml', 'docs/src/a.ts')).toBe(false)
+    for (const path of ['src/cli.ts', 'plugin/skills/a/SKILL.md', 'package.json', 'package-lock.json']) expect(changed(path), path).toBe(true)
+    expect(job(name)).toMatch(/id: package\n {8}if: steps\.ships\.outputs\.changed == 'true'/)
   })
 
   it('puts no expression inside a script', () => {

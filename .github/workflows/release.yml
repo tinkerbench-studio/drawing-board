@@ -1,6 +1,6 @@
 # The same process as the tick-it mod's release.yml: a pull request never changes the version, a merge to main publishes a prerelease, and a full
-# release is cut on demand with a part. Unlike the mod, this repository also publishes an npm package, and keeps two versions (the package's, which the
-# tag carries, and the plugin's).
+# release is cut on demand with a part. Unlike the mod, this repository also publishes an npm package; the plugin carries the package's version, which is
+# the tag's. Nothing is tagged unless something that ships changed.
 name: Release
 # A dispatched run is named by its release input, so Tick-it can tell it from the others.
 run-name: ${{ inputs.release && format('Release {0}', inputs.release) || 'Release' }}
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      # version-check needs every copy it is given to agree, and the package and the plugin keep separate versions: one step each.
+      # version-check needs every copy it is given to agree, and main's two differ until the first release that copies one into the other: one step each.
       - uses: tinkerbench-studio/github-actions/version-check@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
         with:
           copies: package.json
@@ -50,7 +50,7 @@ jobs:
     if: github.event_name != 'pull_request'
     uses: ./.github/workflows/ci.yml
 
-  # Merged to main: when the merge changed the package or the plugin, publish <next patch of the last full release>-pre.<n>. The version is committed on
+  # Merged to main: when the merge changed something that ships, publish <next patch of the last full release>-pre.<n>. The version is committed on
   # top of the merge and only its tag is pushed, so main keeps the last full release's version. npm gets it under the dist-tag pre, never latest.
   prerelease:
     if: github.event_name == 'push'
@@ -83,35 +83,28 @@ jobs:
             exit 1
           fi
           echo "commit=$(git rev-list -n 1 "$tag")" >> "$GITHUB_OUTPUT"
+      # Test files do not ship (package.json "files", tsconfig.build.json), so a change to them alone makes no tag.
+      - name: Look for a change to what ships
+        id: ships
+        env:
+          SINCE: ${{ github.event.before }}
+        run: |
+          changed="$(git diff --name-only "$SINCE" HEAD -- src plugin package.json package-lock.json ':(exclude,glob)src/**/*.test.ts')"
+          if [ -n "$changed" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
       - name: Write the package's prerelease version
         id: package
+        if: steps.ships.outputs.changed == 'true'
         uses: tinkerbench-studio/github-actions/version-raise@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
         with:
           copies: package.json
-          paths: |
-            /src/**
-            /package.json
-            /package-lock.json
-            /plugin/**
           before: ${{ github.event.before }}
           prerelease: pre
-      # Since the last full release, not since the last merge: a later merge that leaves the plugin alone still carries its changes.
-      - name: Raise the plugin's version
-        id: plugin
+      - name: Give the plugin the package's version
         if: steps.package.outputs.raised == 'true'
-        uses: tinkerbench-studio/github-actions/version-raise@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
-        with:
-          copies: plugin/.claude-plugin/plugin.json
-          paths: /plugin/**
-          before: ${{ steps.last.outputs.commit }}
-      # The tags carry the package's version, so the plugin's prerelease number cannot be counted from them: it takes the package's.
-      - name: Give the plugin's version the package's prerelease number
-        if: steps.plugin.outputs.raised == 'true'
         env:
           VERSION: ${{ steps.package.outputs.version }}
-          PLUGIN_VERSION: ${{ steps.plugin.outputs.version }}
         run: |
-          sed -i "s/\"version\": \"$PLUGIN_VERSION\"/\"version\": \"$PLUGIN_VERSION-${VERSION#*-}\"/" plugin/.claude-plugin/plugin.json
+          sed -i -E "s/(\"version\": *)\"[^\"]*\"/\1\"$VERSION\"/" plugin/.claude-plugin/plugin.json
       - run: npm ci
         if: steps.package.outputs.raised == 'true'
       - name: Commit on the merge, tag v<version>-pre.<n> and push the tag
@@ -194,25 +187,28 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-list -n 1 "$tag")" >> "$GITHUB_OUTPUT"
+      # Test files do not ship (package.json "files", tsconfig.build.json), so a change to them alone makes no tag.
+      - name: Look for a change to what ships
+        id: ships
+        env:
+          SINCE: ${{ steps.last.outputs.commit }}
+        run: |
+          changed="$(git diff --name-only "$SINCE" HEAD -- src plugin package.json package-lock.json ':(exclude,glob)src/**/*.test.ts')"
+          if [ -n "$changed" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
       - name: Raise the package's version
         id: package
+        if: steps.ships.outputs.changed == 'true'
         uses: tinkerbench-studio/github-actions/version-raise@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
         with:
           copies: package.json
-          paths: |
-            /src/**
-            /package.json
-            /package-lock.json
-            /plugin/**
           before: ${{ steps.last.outputs.commit }}
           part: ${{ inputs.part }}
-      # The part is the package's; the plugin's own version goes up a patch when the plugin changed.
-      - name: Raise the plugin's version
-        uses: tinkerbench-studio/github-actions/version-raise@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
-        with:
-          copies: plugin/.claude-plugin/plugin.json
-          paths: /plugin/**
-          before: ${{ steps.last.outputs.commit }}
+      - name: Give the plugin the package's version
+        if: steps.package.outputs.raised == 'true'
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          sed -i -E "s/(\"version\": *)\"[^\"]*\"/\1\"$VERSION\"/" plugin/.claude-plugin/plugin.json
       - name: Refuse when nothing changed or the tag exists
         env:
           RAISED: ${{ steps.package.outputs.raised }}
@@ -220,7 +216,7 @@ jobs:
           LAST: ${{ steps.last.outputs.tag }}
         run: |
           if [ "$RAISED" != "true" ]; then
-            echo "::error::Refused: nothing under src/, plugin/, package.json or package-lock.json changed since $LAST."
+            echo "::error::Refused: nothing that ships (src/ without its tests, plugin/, package.json, package-lock.json) changed since $LAST."
             exit 1
           fi
           if git rev-parse --verify --quiet "refs/tags/v$VERSION" >/dev/null; then
