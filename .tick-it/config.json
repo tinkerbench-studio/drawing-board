@@ -13,7 +13,7 @@
             "kind": "ticket",
             "repository": "tinkerbench-studio/marketplace",
             "title": "Pin drawing-board to {tag}",
-            "description": "drawing-board released {tag} ({url}). Move the `drawing-board` entry of `.claude-plugin/marketplace.json` to this tag, as the marketplace README's \"How a pin lands\" says: run `pin.yml` with `plugin` `drawing-board` and `ref` `{tag}`.",
+            "description": "drawing-board released {tag} ({url}). Move the `drawing-board` entry of `.claude-plugin/marketplace.json` to this tag, as the marketplace README's \"How a pin lands\" says: in the marketplace checkout, run `node scripts/pin.mjs drawing-board {tag}`.",
             "size": "XS",
             "status": "Ready",
             "acceptance": [

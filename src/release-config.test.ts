@@ -11,7 +11,7 @@ describe('the release that pins drawing-board in the marketplace', () => {
     expect(config.releases).toEqual({ workflow: 'release.yml', versioned: true })
   })
 
-  it('makes a Ready XS ticket in the marketplace to run pin.yml on a published release', () => {
+  it('makes a Ready XS ticket in the marketplace to run scripts/pin.mjs on a published release', () => {
     const rules = config.automations?.rules ?? []
     const steps = rules.filter((rule: { on: string }) => rule.on === 'release.published').flatMap((rule: { steps: unknown[] }) => rule.steps)
     expect(steps).toContainEqual(
@@ -19,7 +19,7 @@ describe('the release that pins drawing-board in the marketplace', () => {
         kind: 'ticket',
         repository: 'tinkerbench-studio/marketplace',
         title: 'Pin drawing-board to {tag}',
-        description: expect.stringContaining('run `pin.yml` with `plugin` `drawing-board` and `ref` `{tag}`'),
+        description: expect.stringContaining('run `node scripts/pin.mjs drawing-board {tag}`'),
         size: 'XS',
         status: 'Ready',
       }),

@@ -568,7 +568,7 @@ If the publish fails after the raise reached `main`, there is no tag or release 
 number.
 
 The plugin marketplace pins this repository by the full release's tag. A published release makes a Ready ticket in
-`tinkerbench-studio/marketplace`, "Pin drawing-board to <tag>", whose work is to run its `pin.yml`; the rule is `.tick-it/config.json`
+`tinkerbench-studio/marketplace`, "Pin drawing-board to <tag>", whose work is to run its `scripts/pin.mjs`; the rule is `.tick-it/config.json`
 (`Ticket to pin in the marketplace`). The marketplace must list this repository under `automations.accepts`, or the ticket is refused
 (tinkerbench-studio/marketplace#TCK-12). The `releases` section of the same file names `release.yml`, so Tick-it holds each merged ticket in Deployment
 and moves it to Done when a full release is published; a prerelease moves none.
