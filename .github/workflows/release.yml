@@ -39,10 +39,10 @@ jobs:
         with:
           fetch-depth: 0
       # version-check needs every copy it is given to agree, and main's two differ until the first release that copies one into the other: one step each.
-      - uses: tinkerbench-studio/github-actions/version-check@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
+      - uses: tinkerbench-studio/github-actions/version-check@486f314639210bb523a89ee8ede57e4c1d65e4c4 # v1.8.0
         with:
           copies: package.json
-      - uses: tinkerbench-studio/github-actions/version-check@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
+      - uses: tinkerbench-studio/github-actions/version-check@486f314639210bb523a89ee8ede57e4c1d65e4c4 # v1.8.0
         with:
           copies: plugin/.claude-plugin/plugin.json
 
@@ -94,7 +94,7 @@ jobs:
       - name: Write the package's prerelease version
         id: package
         if: steps.ships.outputs.changed == 'true'
-        uses: tinkerbench-studio/github-actions/version-raise@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
+        uses: tinkerbench-studio/github-actions/version-raise@486f314639210bb523a89ee8ede57e4c1d65e4c4 # v1.8.0
         with:
           copies: package.json
           before: ${{ github.event.before }}
@@ -199,7 +199,7 @@ jobs:
       - name: Raise the package's version
         id: package
         if: steps.ships.outputs.changed == 'true'
-        uses: tinkerbench-studio/github-actions/version-raise@cd518020986828e67199a61aa47e24069967cc26 # v1.5.0
+        uses: tinkerbench-studio/github-actions/version-raise@486f314639210bb523a89ee8ede57e4c1d65e4c4 # v1.8.0
         with:
           copies: package.json
           before: ${{ steps.last.outputs.commit }}
