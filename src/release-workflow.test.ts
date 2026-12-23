@@ -161,6 +161,18 @@ describe('both', () => {
   })
 })
 
+describe('the shared version actions', () => {
+  // The release jobs do not run on a pull request, so nothing else reads their pins there.
+  it('are each pinned to a full commit of v1.8.0 or later', () => {
+    const uses = workflow.split('\n').filter((line) => /uses: \S+\/version-(check|raise)@/.test(line))
+    expect(uses).toHaveLength(4)
+    for (const line of uses) {
+      const [, major, minor] = /@[0-9a-f]{40} # v(\d+)\.(\d+)\.\d+$/.exec(line) ?? []
+      expect(Number(major) > 1 || (Number(major) === 1 && Number(minor) >= 8), line).toBe(true)
+    }
+  })
+})
+
 describe('the README', () => {
   it('says what a pull request, a merge and a release each do', () => {
     const releasing = read('README.md').split('\n### Releasing\n')[1]?.split('\n## ')[0] ?? ''
