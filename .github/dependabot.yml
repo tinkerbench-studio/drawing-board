@@ -16,6 +16,11 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # Its major follows the oldest Node that `engines` in package.json allows, so it moves by hand, when `engines` is raised.
+      - dependency-name: '@types/node'
+        update-types:
+          - version-update:semver-major
   # The workflows pin actions by commit SHA with the tag in a comment;
   # Dependabot moves both.
   - package-ecosystem: github-actions

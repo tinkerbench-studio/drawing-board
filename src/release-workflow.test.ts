@@ -1,7 +1,8 @@
 // Holds .github/workflows/release.yml: a pull request changes no version, a merge only publishes a prerelease, and a full release is cut on demand.
+// And every workflow's checkout: pinned to a commit of 7.0.1 or later, whose credentials the release jobs push with.
 // The version steps are run for real, on a throwaway repository, because the tag list, the check for a change and the plugin's version are shell.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -169,6 +170,19 @@ describe('the shared version actions', () => {
     for (const line of uses) {
       const [, major, minor] = /@[0-9a-f]{40} # v(\d+)\.(\d+)\.\d+$/.exec(line) ?? []
       expect(Number(major) > 1 || (Number(major) === 1 && Number(minor) >= 8), line).toBe(true)
+    }
+  })
+})
+
+describe('every checkout', () => {
+  it('is pinned to a commit of v7.0.1 or later', () => {
+    const uses = readdirSync(new URL('../.github/workflows', import.meta.url)).flatMap((file) =>
+      [...read(`.github/workflows/${file}`).matchAll(/uses: *(actions\/checkout@.*)$/gm)].map((m) => `${file}: ${m[1]}`),
+    )
+    expect(uses.length).toBeGreaterThan(0)
+    for (const use of uses) {
+      const [, major, minor, patch] = /@[0-9a-f]{40} # v(\d+)\.(\d+)\.(\d+)$/.exec(use)?.map(Number) ?? []
+      expect((major ?? 0) * 1e6 + (minor ?? 0) * 1e3 + (patch ?? 0), use).toBeGreaterThanOrEqual(7_000_001)
     }
   })
 })
