@@ -113,6 +113,24 @@ describe('both', () => {
     expect(JSON.parse(readFileSync(manifest, 'utf8'))).toEqual({ ...JSON.parse(read('plugin/.claude-plugin/plugin.json')), version: '0.9.2-pre.12' })
   })
 
+  it.each(['prerelease', 'dispatch'])('%s fails when there is no plugin version to write', (name) => {
+    const cwd = folder()
+    execFileSync('mkdir', ['-p', join(cwd, 'plugin/.claude-plugin')])
+    writeFileSync(join(cwd, 'plugin/.claude-plugin/plugin.json'), '{ "name": "drawing-board" }')
+    const run = () => execFileSync('bash', ['-euo', 'pipefail', '-c', script(name, "Give the plugin the package's version")], { cwd, env: { ...process.env, VERSION: '0.9.2' } })
+    expect(run).toThrow()
+  })
+
+  it.each([
+    ['prerelease', 'github.event.before'],
+    ['dispatch', 'steps.last.outputs.commit'],
+  ])('%s looks since %s, and writes the plugin version before it commits', (name, since) => {
+    expect(job(name)).toContain(`SINCE: \${{ ${since} }}`)
+    const at = ["name: Give the plugin the package's version", 'git commit'].map((words) => job(name).indexOf(words))
+    expect(at[0]).toBeGreaterThan(0)
+    expect(at[1]).toBeGreaterThan(at[0] ?? 0)
+  })
+
   it.each(['prerelease', 'dispatch'])('%s raises a version only when something that ships changed', (name) => {
     const cwd = folder()
     const git = (...args: string[]) =>
@@ -148,5 +166,10 @@ describe('the README', () => {
     const releasing = read('README.md').split('\n### Releasing\n')[1]?.split('\n## ')[0] ?? ''
     for (const words of ['A pull request leaves both versions as they are', 'A merge publishes a prerelease', 'A release is cut on demand', '`main` keeps the last full release'])
       expect(releasing).toContain(words)
+  })
+
+  it('describes one released version, and no two separate ones', () => {
+    expect(read('README.md')).toContain('released under one version')
+    for (const path of ['README.md', 'CLAUDE.md', '.claude/skills/one-home-for-a-fact/SKILL.md']) expect(read(path), path).not.toMatch(/separate versions|two versions/i)
   })
 })

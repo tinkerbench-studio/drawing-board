@@ -105,6 +105,7 @@ jobs:
           VERSION: ${{ steps.package.outputs.version }}
         run: |
           sed -i -E "s/(\"version\": *)\"[^\"]*\"/\1\"$VERSION\"/" plugin/.claude-plugin/plugin.json
+          grep -q "\"version\": *\"$VERSION\"" plugin/.claude-plugin/plugin.json
       - run: npm ci
         if: steps.package.outputs.raised == 'true'
       - name: Commit on the merge, tag v<version>-pre.<n> and push the tag
@@ -209,6 +210,7 @@ jobs:
           VERSION: ${{ steps.package.outputs.version }}
         run: |
           sed -i -E "s/(\"version\": *)\"[^\"]*\"/\1\"$VERSION\"/" plugin/.claude-plugin/plugin.json
+          grep -q "\"version\": *\"$VERSION\"" plugin/.claude-plugin/plugin.json
       - name: Refuse when nothing changed or the tag exists
         env:
           RAISED: ${{ steps.package.outputs.raised }}
