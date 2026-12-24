@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
 import type { CompareVerdicts } from './compare.ts'
+import { selectorMatches } from './extra-checks.ts'
 import { SnapshotError } from './sample.ts'
 import { ARTIFACT_RECORD, parseRecord, TICKET_PAGE } from './snapshot.ts'
 
@@ -20,6 +21,13 @@ export type Checks = { [flag in (typeof CHECK_FLAGS)[number]]?: true } & {
   /** Globs (from the project folder) of the stylesheets the canvas's tokens are held to; none turns the check off. */
   tokensCss?: string[]
 }
+
+/** The attribute that marks what a board draws hidden, unless `lint.maskAttribute` names another. */
+export const DEFAULT_MASK_ATTRIBUTE = 'data-mask'
+/** The rules `lint` holds one board to: its frame size, the elements that must be hidden and what must be on it. */
+export type BoardRules = { size?: { w: number; h: number }; masked?: string[]; content?: (string | { selector: string; matches?: string })[] }
+/** The `lint` setting: per-board rules by board file, the mask attribute, and domains an email address may be on besides the example ones. */
+export type LintSettings = { boards?: Record<string, BoardRules>; maskAttribute?: string; emailDomains?: string[] }
 
 /** The conventions: what a project gets for each field it leaves out. */
 export const DEFAULTS = {
@@ -72,6 +80,8 @@ export type Config = {
   themes: string[]
   /** The project's hook module, absolute, when set; else found by convention in the snapshot folder (hooks.ts). */
   hooks?: string
+  /** What `drawing-board lint` is told (the `lint` setting); its general rules need none. */
+  lint?: LintSettings
   /** The project folder: where `.drawing-board` is, or the working folder when there is none. */
   root: string
   /** The canvas this config is for: `artifact`, `snapshot` and `prototypePages` are its own. */
@@ -86,7 +96,7 @@ export type Config = {
   chromium: string[]
 }
 
-const KNOWN = new Set(['artifact', 'snapshot', 'stories', 'tokens', 'prototypePages', 'tokensBoard', 'storybook', 'out', 'differences', 'themes', 'hooks', 'checks', 'compare', 'canvases', 'designSystems', 'limits', 'chromium'])
+const KNOWN = new Set(['artifact', 'snapshot', 'stories', 'tokens', 'prototypePages', 'tokensBoard', 'storybook', 'out', 'differences', 'themes', 'hooks', 'checks', 'compare', 'canvases', 'designSystems', 'limits', 'chromium', 'lint'])
 const CANVAS_FIELDS = new Set(['id', 'role', 'artifact', 'snapshot', 'prototypePages'])
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -178,6 +188,67 @@ const parseChromium = (value: unknown, name: string): string[] => {
   return paths as string[]
 }
 
+const parseBoardRules = (value: unknown, where: string): BoardRules => {
+  if (!isRecord(value)) throw new SnapshotError(`${where} must be an object of rules (size, masked, content).`)
+  const selector = (text: unknown, at: string): string => {
+    if (typeof text !== 'string' || text.trim() === '') throw new SnapshotError(`${at} must be a selector.`)
+    try {
+      selectorMatches('', text)
+    } catch (error) {
+      throw new SnapshotError(`${at}: ${(error as Error).message}`)
+    }
+    return text
+  }
+  const list = (at: string, entries: unknown): unknown[] => {
+    if (!Array.isArray(entries) || entries.length === 0) throw new SnapshotError(`${at} must be a list with at least one entry.`)
+    return entries
+  }
+  const rules: BoardRules = {}
+  for (const [key, rule] of Object.entries(value)) {
+    const at = `${where}.${key}`
+    if (key === 'size') {
+      const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0
+      if (!isRecord(rule) || Object.keys(rule).length !== 2 || !whole(rule.w) || !whole(rule.h)) throw new SnapshotError(`${at} must be { "w": width, "h": height }, in whole pixels.`)
+      rules.size = { w: rule.w, h: rule.h }
+    } else if (key === 'masked') rules.masked = list(at, rule).map(entry => selector(entry, at))
+    else if (key === 'content')
+      rules.content = list(at, rule).map(entry => {
+        if (typeof entry === 'string' && entry !== '') return entry
+        if (!isRecord(entry) || Object.keys(entry).some(k => k !== 'selector' && k !== 'matches')) throw new SnapshotError(`${at}: each entry is a text, or { "selector", "matches"? }.`)
+        const found = selector(entry.selector, `${at}.selector`)
+        if (entry.matches === undefined) return { selector: found }
+        if (typeof entry.matches !== 'string' || entry.matches === '') throw new SnapshotError(`${at}.matches must be a regular expression.`)
+        try {
+          new RegExp(entry.matches)
+        } catch {
+          throw new SnapshotError(`${at}.matches is not a regular expression.`)
+        }
+        return { selector: found, matches: entry.matches }
+      })
+    else throw new SnapshotError(`${where}: "${key}" is not a rule (size, masked, content).`)
+  }
+  return rules
+}
+
+const parseLint = (value: unknown, name: string): LintSettings | undefined => {
+  if (value === undefined) return undefined
+  if (!isRecord(value)) throw new SnapshotError(`${name}: "lint" must be an object (boards, maskAttribute, emailDomains).`)
+  const lint: LintSettings = {}
+  for (const [key, setting] of Object.entries(value)) {
+    if (key === 'boards') {
+      if (!isRecord(setting)) throw new SnapshotError(`${name}: "lint.boards" must be an object of rules by board file.`)
+      lint.boards = Object.fromEntries(Object.entries(setting).map(([board, rules]) => [board, parseBoardRules(rules, `${name}: lint.boards["${board}"]`)]))
+    } else if (key === 'maskAttribute') {
+      if (typeof setting !== 'string' || !/^data-[a-z][a-z0-9-]*$/.test(setting)) throw new SnapshotError(`${name}: "lint.maskAttribute" must be a data- attribute name, such as "data-private".`)
+      lint.maskAttribute = setting
+    } else if (key === 'emailDomains') {
+      if (!Array.isArray(setting) || !setting.every(d => typeof d === 'string' && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(d))) throw new SnapshotError(`${name}: "lint.emailDomains" must be a list of domains, such as ["acme.com"].`)
+      lint.emailDomains = setting as string[]
+    } else throw new SnapshotError(`${name}: "lint.${key}" is not a lint setting (boards, maskAttribute, emailDomains).`)
+  }
+  return lint
+}
+
 const parseChecks = (value: unknown, name: string): Checks => {
   if (value === undefined) return {}
   if (!isRecord(value)) throw new SnapshotError(`${name}: "checks" must be an object naming the checks to run (${[...CHECK_FLAGS, 'tokensCss'].join(', ')}).`)
@@ -223,6 +294,7 @@ export const parseConfig = (text: string, root: string, name: string = CONFIG_FI
   if (!Array.isArray(themes) || !themes.every(s => typeof s === 'string' && /^[a-z][a-z0-9-]*$/.test(s))) throw new SnapshotError(`${name}: "themes" must be a list of theme names, such as ["dark", "light"].`)
   const checks = parseChecks(raw.checks, name)
   const compare = parseCompare(raw.compare, name)
+  const lint = parseLint(raw.lint, name)
   if (raw.canvases !== undefined) for (const key of ['artifact', 'snapshot']) if (raw[key] !== undefined) throw new SnapshotError(`${name}: "${key}" goes on each canvas in "canvases", not at the top level: move it into the canvas it belongs to.`)
   const settings: CanvasSetting[] =
     raw.canvases === undefined
@@ -259,6 +331,7 @@ export const parseConfig = (text: string, root: string, name: string = CONFIG_FI
     ...(hooks === undefined ? {} : { hooks: resolve(root, hooks) }),
     ...(designSystems === undefined ? {} : { designSystems }),
     chromium: parseChromium(raw.chromium, name),
+    ...(lint === undefined ? {} : { lint }),
     root,
   }
   const loaded = withFields(config, main, canvases, parseLimits(raw.limits, name))

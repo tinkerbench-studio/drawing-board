@@ -68,6 +68,7 @@ with no settings at all. A project that differs says only how, in a `drawing-boa
 | `drawing-board check` | Every board is mapped; every story it names exists; every mapped board's copy was read by a refresh (its hash matches, whatever the line endings); the story index, samples and components match the copies; the tokens board shows every token; `artifact.json` is the record of this canvas; every board is on a page `pages.json` lists, with its prefix; no board name is in two snapshots; the optional checks the project turned on (`checks`, below). Then the project's own checks (`checks()`, below). Exits 1 with each problem named. Then the canvas files and the warnings (below), which never change the exit code unless you pass `--strict`: then any warning fails the check too (exit 1, after the warnings are printed), for a CI that wants none. With several canvases it checks each one that has a snapshot, its id before each line |
 | `drawing-board index` | Rewrites `story-index.json` from the map files, no canvas needed |
 | `drawing-board report` | Boards with no story, and stories no board points at |
+| `drawing-board lint --from <folder> [--boards A.dc.html,B.dc.html] [--strict]` | What code can find on the boards of a folder saved from the canvas, before a publish: boards mapped `none` too. Exits 1 naming each failing board and rule ("Linting boards", below). Writes nothing |
 | `drawing-board status --from <folder>` | A folder read from the canvas against the snapshot, before a refresh: boards on the canvas with no meta file, meta files of boards no longer there, boards on another page, copies changed on the canvas, the files the canvas holds (counted as below), the design systems installed against the record and the `designSystems` setting, and each `data-sample` key a copy in the folder uses more than once (what `sampleKeyProblems` finds, whatever `checks.repeatedSampleKeys` says). Writes nothing; exits 0. Refuses a folder with no `project/canvas.json` |
 | `drawing-board prototype --from <folder> --ticket <KEY> --boards A.dc.html,B.dc.html [--source <folder>]` | Adds the ticket's page and a `<Board>.<KEY>.dc.html` per board to a canvas's page index on disk ("Editing the page index", below) |
 | `drawing-board fold-in --from <folder> --ticket <KEY> --page <id> --boards A.dc.html,B.dc.html [--source <folder>]` | Puts the agreed boards on their flow's page in the main canvas's page index on disk (below) |
@@ -77,6 +78,67 @@ with no settings at all. A project that differs says only how, in a `drawing-boa
 `snapshot`, `check`, `index`, `report`, `status` and `find` take `--canvas <id>` to work on one canvas
 of several (below). Without it, `check` and `find` read every canvas that has a snapshot, and the others
 the main canvas.
+
+### Linting boards: `lint`
+
+`drawing-board lint --from <folder>` reads a folder saved from the canvas (`project/canvas.json`, the boards, the
+tokens file and any stylesheet a board links) and checks every `project/<Board>.dc.html` it holds, or the ones
+`--boards` names. It needs no snapshot copy, so a board with no story is checked too. Run it before you publish.
+
+It exits 1 with a line for each problem, `- <Board>.dc.html: <rule>: <what>`, and writes nothing:
+
+| Rule | Reports |
+| --- | --- |
+| `unlabelled-field` | An `<input>`, `<select>` or `<textarea>` with no label: no `<label>` around it or `for` its id, and no `aria-label`, `aria-labelledby` or `title`. An image's `alt` or an icon's `<title>` in a label counts. A placeholder is not a label. Hidden and button inputs are left alone |
+| `clickable-div` | A `<div>` with an `onclick`, or with the role `button` or `link` |
+| `email` | An email address, in the text, an attribute or the board's data, that is not on an example domain (`example.com`, `.net`, `.org`, `.example`, `.test`, `.invalid`, `.localhost`) or one `lint.emailDomains` lists |
+| `raw-value` | A colour, or a size in `px`, `rem`, `em` or `pt`, written out in the board's `<style>` rules, `style` attributes or SVG paint, that is not the value of a token and is not already in the board's committed copy. Zero, percentages and viewport units are not reported, and linked stylesheets are not read for this rule |
+| `size`, `masked`, `content` | The board's own rules, from `lint.boards` (below) |
+
+**Tokens** are the `tokens` file in the folder, else the main snapshot's `tokens.json`; with neither, the command is refused.
+
+**A board with no committed copy** (mapped `none`, new, or not yet refreshed) has nothing to tell a new raw value
+from an old one, so its raw values never fail: they are listed in a `warning: ` line. `--strict` makes any warning
+fail, as it does for `check`. Every other rule applies to such a board as to any other. A board with rules that the
+index lists but the folder does not hold is warned about too, when no `--boards` is given.
+
+**The command is refused**, checking nothing, for a folder that is missing, cannot be read or has no
+`project/canvas.json`; a folder with no board; a `--boards` name the folder does not hold; an unknown rule or setting
+in `lint`; and a `lint.boards` name that neither the canvas index, the folder nor any snapshot knows.
+
+The per-board rules, and the two other settings, go in `drawing-board.config.json` (or `.drawing-board`):
+
+```json
+{
+  "lint": {
+    "maskAttribute": "data-personal",
+    "emailDomains": ["acme.com"],
+    "boards": {
+      "BugReport.dc.html": {
+        "size": { "w": 1280, "h": 820 },
+        "masked": ["[data-sample=\"account.name\"]", "[data-sample=\"trip.ref\"]"],
+        "content": ["personal details hidden", { "selector": ".sent dd", "matches": "^01[0-9a-z]{20,}$" }]
+      }
+    }
+  }
+}
+```
+
+- `size` is the frame's `w` and `h` in `canvas.json`.
+- `masked` lists elements that must be hidden. Each selector must name at least one element, every element it names
+  must carry the mask attribute or be inside one that does, and a style rule for that attribute alone
+  (`[data-mask]{…}`, in the board or a stylesheet it links from the folder) must set `color: transparent` and a
+  background. A rule inside a media query or another at-rule does not count, and an element inside a mask whose
+  `style` attribute sets a `color` of its own is reported. It does not follow the rest of the cascade (a class that
+  recolours), and does not look for the same words written elsewhere on the board.
+- `content` lists what must be on the board: a text that is drawn, or `{ "selector", "matches"? }`, an element that
+  must be there and, with `matches`, one of them must have text matching that regular expression.
+- A selector is tags, `.classes`, `#ids`, `[attributes]` and `[attribute="value"]` (a value with no space), with
+  spaces for "inside".
+- `maskAttribute` is `data-mask` unless set. `emailDomains` adds domains, and their subdomains, an address may be on.
+
+A ticket's prototype, `<Board>.<KEY>.dc.html`, is held to `<Board>.dc.html`'s rules (unless it has its own) and
+compared with its committed copy.
 
 ### Editing the page index: `prototype`, `fold-in` and `clean-up`
 
@@ -436,6 +498,7 @@ preferred name; an existing `.drawing-board` needs no change. An unknown setting
 | `differences` | `<snapshot>/differences` | The folder holding each board's differences list, `<Board>.json`, which `annotate` reads |
 | `tokens` | `tokens.json` | The tokens file under `project/` in the folder a refresh reads |
 | `prototypePages` | A ticket key (`NOK-12`, `proto-tck-153`) | A case-blind regular expression matched against each page's id and name; boards on a matching page are left out. A canvas in `canvases` may set its own |
+| `lint` | None (the general rules only) | Per-board rules, the mask attribute and extra email domains for `drawing-board lint` ("Linting boards", above) |
 | `tokensBoard` | None | A board that shows every token by `--name` and value, checked against the tokens |
 | `themes` | None | The themes `page-shots` draws, `annotate` draws each board in and `render-check` draws each story in when no `--theme` is given, such as `["dark", "light"]` |
 | `hooks` | `<snapshot>/drawing-board.{ts,tsx,mts,mjs,js}` | The project's hook module |

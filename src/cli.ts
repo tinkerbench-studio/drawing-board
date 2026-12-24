@@ -3,6 +3,7 @@
 // drawing-board <prototype|fold-in|clean-up> …: edits to a read canvas's page index, on disk only.
 // drawing-board <story-shot|compare-pictures> …: pictures for a UX change, with no config.
 // drawing-board render-check …: what can be measured on the named boards and their stories once rendered.
+// drawing-board lint --from <folder> …: what code can find on the boards of a folder read from the canvas.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -15,6 +16,7 @@ import { parseChanged, requiredPictures } from './required-pictures.ts'
 import { compareOptions, storyShotOptions } from './pictures.ts'
 import { loadHooks } from './hooks.ts'
 import { renderCheckOptions } from './render-check.ts'
+import { lintFolder } from './lint.ts'
 import { boardNameProblems, canvasFiles, checkProblems, checkWarnings, project, readFiles, storyTitles } from './project.ts'
 import { SnapshotError } from './sample.ts'
 import { DS_ASSUMPTION, unreadBound } from './check.ts'
@@ -133,7 +135,8 @@ const INDEX_USAGE = {
 
 /** Refuses a flag the command does not take, `--page=x` and a misspelt one included: left unread, it would change what is edited. */
 const knownFlags = (argv: readonly string[], usage: string) => {
-  const unknown = argv.find(a => a.startsWith('--') && a !== '--config' && !usage.includes(`${a} `))
+  const flags: readonly string[] = usage.match(/--[a-z-]+/g) ?? []
+  const unknown = argv.find(a => a.startsWith('--') && a !== '--config' && !flags.includes(a))
   if (unknown !== undefined) throw new SnapshotError(`${unknown} is not a flag here. Usage: drawing-board ${usage}`)
 }
 
@@ -168,6 +171,30 @@ const planFor = (command: keyof typeof INDEX_USAGE, load: () => Config, argv: re
   }
   const size = optional(argv, 'size', usage)
   return { from, plan: prototypePlan({ ...given, ...(page === undefined ? {} : { page }), ...(size === undefined ? {} : { size: sizeOf(size) }) }) }
+}
+
+const LINT_USAGE = 'lint --from <folder> [--boards A.dc.html,B.dc.html] [--strict]'
+
+/** The boards of a folder read from the canvas against the lint rules; exits 1 naming each board and rule. Writes nothing. */
+const lint = (config: () => Config, argv: readonly string[]) => {
+  knownFlags(argv, LINT_USAGE)
+  // A name with no comma before it would otherwise be left out, and its board pass unchecked.
+  const stray = argv.find((arg, at) => !arg.startsWith('--') && !['--from', '--boards', '--config'].includes(argv[at - 1] ?? ''))
+  if (stray !== undefined) throw new SnapshotError(`"${stray}" is not read: separate board names with commas. Usage: drawing-board ${LINT_USAGE}`)
+  const from = needed(argv, 'from', LINT_USAGE)
+  const named = optional(argv, 'boards', LINT_USAGE)
+  const boards = named === undefined ? undefined : boardList(named)
+  if (boards?.length === 0) throw new SnapshotError('--boards names no board.')
+  const found = lintFolder(config(), from, boards)
+  if (found.findings.length > 0) {
+    console.error(found.findings.map(f => `- ${f.board}: ${f.rule}: ${f.message}`).join('\n'))
+    process.exitCode = 1
+  } else console.log(`Linted ${found.boards} ${found.boards === 1 ? 'board' : 'boards'}: no problems.`)
+  for (const warning of found.warnings) console.warn(`warning: ${warning}`)
+  if (argv.includes('--strict') && found.warnings.length > 0) {
+    console.error(`--strict: ${found.warnings.length} ${found.warnings.length === 1 ? 'warning is' : 'warnings are'} treated as ${found.warnings.length === 1 ? 'an error' : 'errors'}.`)
+    process.exitCode = 1
+  }
 }
 
 /** Plans, then writes the folder (a refusal comes first, so it writes nothing) and prints what to publish and delete. */
@@ -255,6 +282,7 @@ const USAGE = `Usage: drawing-board <snapshot|check|index|report> [--config <fil
        drawing-board check [--strict]   (--strict: a warning fails the check too)
        drawing-board required-pictures [--base <ref>]   (changed paths from stdin, one per line, or git diff --name-only <ref>...HEAD)
        drawing-board status --from <folder> [--canvas <id>]
+       drawing-board ${LINT_USAGE}
        drawing-board find <words…> [--canvas <id>]
        drawing-board ${INDEX_USAGE.prototype}
        drawing-board ${INDEX_USAGE['fold-in']}
@@ -324,6 +352,7 @@ const main = async (argv: readonly string[]) => {
   if (command === 'snapshot') return snapshot(config(), argv)
   if (command === 'check') return await check(flag(argv, 'config'), canvasOption(argv), argv.includes('--strict'))
   if (command === 'status') return status(config(), argv)
+  if (command === 'lint') return lint(() => loadConfig(flag(argv, 'config')), rest)
   if (command === 'required-pictures') return await requiredPicturesCommand(config(), argv)
   if (command === 'find') return find(rest)
   // Only fold-in works on a canvas of the config: the others are run on the prototypes canvas, which has no snapshot.

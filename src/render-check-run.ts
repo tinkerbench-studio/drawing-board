@@ -10,7 +10,7 @@ import { loadHooks } from './hooks.ts'
 import { launch, launchOptions, serve } from './pictures-run.ts'
 import { storyUrl } from './pictures.ts'
 import { project } from './project.ts'
-import { DESKTOP_WIDTH, MIN_TARGET, oneLine, PHONE_WIDTH, renderReport, RenderCheckError, type Finding, type Render, type RenderCheckOptions } from './render-check.ts'
+import { DESKTOP_WIDTH, MIN_TARGET, oneLine, PHONE_WIDTH, renderReport, RenderCheckError, type RenderFinding, type Render, type RenderCheckOptions } from './render-check.ts'
 import { openHookedStory, pickStory, STORY_READY, storybookEntries, type IndexEntry, type StorySide } from './story-side.ts'
 
 /** The axe-core rules run: contrast, and every rule that asks a control for a name. */
@@ -21,7 +21,7 @@ type Browser = Awaited<ReturnType<typeof launch>>
 type Target = { url: string; subject: string; story: boolean; ready?: string }
 
 /** Runs in the browser, after axe-core is added to the page. */
-const measure = async ({ min, rules }: { min: number; rules: string[] }): Promise<Finding[]> => {
+const measure = async ({ min, rules }: { min: number; rules: string[] }): Promise<RenderFinding[]> => {
   const short = (text: string) => {
     const flat = text.replace(/\s+/g, ' ').trim()
     return flat.length > 40 ? `${flat.slice(0, 39)}…` : flat
@@ -40,7 +40,7 @@ const measure = async ({ min, rules }: { min: number; rules: string[] }): Promis
   const within = (scope: ParentNode): Element[] => [...scope.querySelectorAll('*')].flatMap(el => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])])
   const elements = within(document.body)
   const above = (el: Element) => el.parentElement ?? (el.getRootNode() as Partial<ShadowRoot>).host ?? null
-  const findings: Finding[] = []
+  const findings: RenderFinding[] = []
 
   const root = document.documentElement
   const stopped = [root, document.body].some(el => /hidden|clip/.test(getComputedStyle(el).overflowX))

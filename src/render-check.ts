@@ -9,11 +9,11 @@ export const DESKTOP_WIDTH = 1280
 /** A target narrower or shorter than this is reported. */
 export const MIN_TARGET = 44
 
-export type FindingKind = 'scroll' | 'target' | 'contrast' | 'label' | 'unmeasured'
+export type RenderFindingKind = 'scroll' | 'target' | 'contrast' | 'label' | 'unmeasured'
 /** One thing found in a render: its kind and the element with what is wrong with it. */
-export type Finding = { kind: FindingKind; detail: string }
+export type RenderFinding = { kind: RenderFindingKind; detail: string }
 
-const KIND_TEXT: Record<FindingKind, string> = {
+const KIND_TEXT: Record<RenderFindingKind, string> = {
   scroll: 'sideways scroll',
   target: `target under ${MIN_TARGET}px`,
   contrast: 'low contrast',
@@ -22,7 +22,7 @@ const KIND_TEXT: Record<FindingKind, string> = {
 }
 
 /** `subject` is a board file or `story <id>`; a render that failed has `reason` and no findings. */
-export type Render = { subject: string; width: number; findings: Finding[] } | { subject: string; width: number; reason: string }
+export type Render = { subject: string; width: number; findings: RenderFinding[] } | { subject: string; width: number; reason: string }
 
 /** Text from a board or a story as one plain line: no control characters, at most `max` long. */
 export const oneLine = (text: string, max = 200): string => {
