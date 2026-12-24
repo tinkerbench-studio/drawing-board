@@ -10,9 +10,8 @@
     "rewriteRelativeImportExtensions": true,
     "declaration": true,
     "outDir": "dist",
-    "rootDir": "src",
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["src"]
+  "include": ["src", "site"]
 }

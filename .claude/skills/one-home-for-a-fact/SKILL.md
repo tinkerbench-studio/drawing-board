@@ -13,6 +13,7 @@ This is drawing-board's overlay on the shared skill `ways-of-working:one-home-fo
 | A convention a project can override (a default, a setting of `drawing-board.config.json`) | `DEFAULTS` and the config reader in `src/config.ts` | `src/config.test.ts` holds the reading of the file. The README's "The conventions, and `drawing-board.config.json`" and `plugin/templates/drawing-board.md` are held by nothing |
 | A plugin skill and its description | The front matter and body of `plugin/skills/<name>/SKILL.md` | Nothing. The README's table of skills and the `description` in `plugin/.claude-plugin/plugin.json` are held by nothing |
 | The version of the package and the plugin | `version` in `package.json`; `version` in `plugin/.claude-plugin/plugin.json` is its copy | The `version` job of `.github/workflows/release.yml` holds that a pull request changes neither; its `dispatch` job raises the first and writes it into the second. `src/release-workflow.test.ts` holds that workflow, and the main words of the README's "Releasing" |
+| The documentation site's words | `README.md` and `plugin/skills/*/SKILL.md`; `site/pages.ts` says which page holds each README section | `site/build.ts` builds the pages from them and fails for a section on no page |
 | The ways-of-working release this repository takes | The `ref` in `.claude/settings.json` | `src/one-home-for-a-fact.test.ts` holds that it is a release tag and that `CLAUDE.md` states no release number |
 
 A fact that is not in this table gets its row in the change that first needs one.

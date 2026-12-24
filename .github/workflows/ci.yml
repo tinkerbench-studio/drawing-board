@@ -24,3 +24,7 @@ jobs:
         env:
           PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
       - run: npm run build
+      # The documentation site: a README section on no page, or an example that no longer runs, fails the pull request.
+      - run: npm run site:build
+        env:
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome

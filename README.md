@@ -679,6 +679,18 @@ The skills name steps, and `.claude/drawing-board.md` maps each step to a comman
 `drawing-board`'s by convention. A project names its own only where it differs (uploading a picture,
 say), and says so in that file.
 
+## The documentation site
+
+`npm run site:build` writes a static site to `dist-site/`: this file, the plugin's skills, and an examples page showing
+what the built CLI prints and draws on the sample project in [`site/sample`](site/sample). The examples take pictures,
+so the build needs a Chromium ("Which Chromium" above).
+
+[`site/pages.ts`](site/pages.ts) says which page each section of this file is on. Add a new heading (levels 1 to 3)
+there: the build fails for a section no page lists, and CI builds the site on every pull request.
+
+A full release deploys the site to GitHub Pages, and so does running the `Pages` workflow by hand on `main`. Pages is
+turned on once in the repository: Settings, Pages, Source: GitHub Actions.
+
 ## License
 
 [MIT](LICENSE) © Maddie Carter-Smith
