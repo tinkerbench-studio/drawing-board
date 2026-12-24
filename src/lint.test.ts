@@ -281,6 +281,13 @@ describe('drawing-board lint', () => {
     expect(run(dir, '--from', read).stderr).toContain('warning: not checked, though "lint.boards" has rules for them: B.dc.html')
   })
 
+  it("warns of an unread prototype whose board has rules", () => {
+    const { dir, from } = fixture({ boards: { 'A.dc.html': { size: { w: 10, h: 20 } } } })
+    write(from, 'project/canvas.json', JSON.stringify({ boards: { 'A.TCK-1.dc.html': { w: 10, h: 20 }, 'B.dc.html': { w: 10, h: 20 } } }))
+    rmSync(join(from, 'project/A.dc.html'))
+    expect(run(dir, '--from', from).stderr).toContain('has rules for them: A.TCK-1.dc.html')
+  })
+
   it('takes the tokens from the folder when it holds them', () => {
     const { dir, from } = fixture()
     write(from, 'project/A.dc.html', '<p style="color:#111"></p>')

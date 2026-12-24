@@ -364,7 +364,7 @@ export const lintFolder = (config: Config, from: string, named?: readonly string
   })
   if (named === undefined) {
     const unread = listed.filter(board => !held.includes(board))
-    const ruled = unread.filter(board => rules[board] !== undefined)
+    const ruled = unread.filter(board => (rules[board] ?? rules[baseName(board)]) !== undefined)
     if (ruled.length > 0) warnings.push(`not checked, though "lint.boards" has rules for them: ${ruled.join(', ')} (not read into the folder).`)
   }
   return { boards: checked.length, findings, warnings }
