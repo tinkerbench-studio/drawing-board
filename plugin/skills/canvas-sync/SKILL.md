@@ -53,9 +53,37 @@ for on every later one.
   snapshot holds it, instead of reading the canvas. Read the canvas only for a board it does not hold.
 - **Never load a canvas's whole page.** Read the named files you need (the Artifact tool's `read` with
   `path` or `paths`, such as `project/<Board>.dc.html`), not every board on a page.
-- **A board you are about to change is not read for reference.** Read it from the canvas yourself, in
-  the same session, before you publish it ("Every publish ends with a refresh"): a snapshot copy or a
-  helper's report does not stand in for that read.
+- **A board you are about to change is not read for reference.** Have it saved from the canvas to
+  disk in the same session, as below: a snapshot copy or a helper's report does not stand in for that.
+
+### Canvas files you work from
+
+- **A helper saves them to disk.** Start a helper on Haiku (`model` set to `haiku`, as above) to read,
+  from the canvas and by `path` or `paths`: the index (`project/canvas.json`), the tokens
+  (`project/tokens.json`, or the file the project's `tokens` setting names), the stylesheets the boards
+  link, your ticket's prototype boards and any other board you will change, and whatever else the
+  snapshot command you will run needs (its mapped boards; `artifact-type/dc-runtime.js` for a full
+  refresh). It passes no `out_dir`, so the files land, with no approval asked, in the Artifact tool's
+  own folder for that canvas in your scratchpad directory (`artifact-files/<artifact id>/`, which is
+  also a `--from` folder). It reports only the saved paths and the version, never a file's text.
+- **Search and edit on disk, in a copy.** A later read overwrites the saved folder, so copy it to
+  `canvas/<canvas id>/` in your scratchpad directory, keeping the paths under it, and record the saved
+  files' checksums (`sha256sum`). Search the copy, open only the lines you need, edit it, and publish
+  from it (its folder is the publish's `root`).
+- **Read the canvas by its link alone at most once a session**, and make that read yourself, not
+  through a helper. It is needed because a publish is refused until the publishing session has read
+  the canvas by its link, and a helper's read does not count: in a trial on a prototype page, a publish
+  after only the helper had read was refused, and one after the session's own link read went through
+  with the files the helper had saved. It returns the canvas type's instructions, many thousands of
+  tokens, and no boards, so never repeat it to look at the canvas. The one exception: a publish refused
+  because the canvas has a newer version asks for it again.
+- **Check a saved board is still the latest before you publish it.** After the link read, have the
+  helper read again the files you will publish (same call, no `out_dir`) and report the version. The
+  same version you saved from: nothing has changed. A later one: run `sha256sum -c` on the recorded
+  checksums in the saved folder. A file that still matches is safe to publish from your copy. One that
+  differs was changed by someone else: make your change again on the newly saved file, never publish
+  the older copy. After your own publish, the files you sent are the latest: record their checksums
+  from your copy, and take the publish's version as the one you saved from.
 
 ## Before you start canvas work: check you can publish
 
@@ -63,10 +91,11 @@ A cloud session checks this **first**, before it builds anything that needs a bo
 snapshot, not after the code is written:
 
 1. Call the Artifact tool with `action: "list"`. If the tool is missing or refuses, you cannot publish.
-2. Find the project's canvas (`.claude/drawing-board.md`) in the listing or read it: it must be one the
-   person can edit (`mine`, or a read that says "writer"). A viewer or commenter cannot publish.
-3. Read the canvas into a folder (`drawing-board status --from <folder>`), which also proves the snapshot
-   commands run (`NODE_AUTH_TOKEN`).
+2. Find the project's canvas (`.claude/drawing-board.md`) in the listing: it must be one the person
+   can edit (`mine`, or the link read says "writer"). A viewer or commenter cannot publish. Where only
+   that read can tell, it is the session's one link-only read ("Reading a board").
+3. Have a helper save the canvas files to disk ("Reading a board") and run `drawing-board status --from
+   <saved folder>`, which also proves the snapshot commands run (`NODE_AUTH_TOKEN`).
 
 If any step fails, **raise it at the start**: say which step failed and the exact refusal text, then
 `set_needs_human` (or comment on the ticket) before building, and build only what needs no canvas. Do not
@@ -79,22 +108,24 @@ Design work is any publish to the canvas: a new or changed board, a token, a sam
 a board someone else broke. **The same change refreshes the snapshot and commits it.** A publish
 with no refresh after it is unfinished work, whatever the ticket.
 
-- **See what changed first.** Read the canvas into a folder and run `drawing-board status --from
-  <folder>` (it writes nothing). It lists boards added, removed or moved, copies changed on the
-  canvas, the design systems installed, and the files the canvas holds.
+- **See what changed first.** Have the canvas saved to disk ("Reading a board") and run
+  `drawing-board status --from <folder>` (it writes nothing). It lists boards added, removed or
+  moved, copies changed on the canvas, the design systems installed, and the files the canvas holds.
 - **Check the free files before you publish.** A canvas holds at most 512 files of its own, and a
   publish over that is refused (422). `status --from` gives the current count; `check` gives the count
   the last refresh recorded. Fewer free than your change adds: stop, set the ticket to need a person,
   say how many files are free and how many the change needs, and do not publish. Do not delete
   boards to make room.
 - **Read before you publish.** Read each board you will change from the canvas, not from your
-  checkout, in the same session. Publish only the boards you changed. Never republish a board you
-  did not change: a whole-file send from an older copy silently undoes someone else's design.
+  checkout, in the same session. A helper saving it to disk is that read ("Reading a board", which
+  also has the check to make just before the publish). Publish only the boards you changed. Never
+  republish a board you did not change: a whole-file send from an older copy silently undoes someone
+  else's design.
   Send the canvas's page index (`project/canvas.json`) only when a board is added, removed or moved.
 - **Ask before publishing a main board** unless the owner asked for that edit. A board on your
   ticket's prototype page needs no asking (`design-change`).
-- **Read back after you publish**, into the folder you refresh from, so the snapshot is what the
-  canvas now holds, not your local copy. Read back a published board only when it is mapped to a
+- **Read back after you publish** (a helper can, as in "Reading a board"), into the folder you
+  refresh from, so the snapshot is what the canvas now holds, not your local copy. Read back a published board only when it is mapped to a
   story (its map file names one). For a board mapped to none, or with no map entry, the snapshot
   keeps no copy: read back only the canvas index (`project/canvas.json`), and the tokens if they
   changed (the refresh also needs the tokens file in the folder, so read it if the folder lacks it).
