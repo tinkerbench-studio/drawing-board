@@ -10,7 +10,7 @@ import { FILE_PAGES, README_PAGES } from './pages.ts'
 import { escaped, markdownHtml, readmePages, sitePaths, skillParts } from './render.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
-const OUT = join(ROOT, 'dist-site')
+const OUT = resolve(ROOT, process.argv[2] ?? 'dist-site')
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
 
 const write = (page: Page) => {
@@ -42,4 +42,4 @@ for (const name of skills) {
 }
 write({ folder: 'examples/', title: 'Examples · drawing-board', description: 'What drawing-board’s commands print and the pictures they make.', content: examplesContent(OUT) })
 write({ folder: '', title: 'drawing-board: keep a design canvas and Storybook in step', description: 'A Claude Code plugin and npm package that keep a design canvas and Storybook in step.', content: home(read('README.md'), paths) })
-console.log('Built dist-site.')
+console.log(`Built ${OUT}.`)

@@ -1,4 +1,8 @@
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { markdownHtml, readmePages, siteLink, sitePaths, skillParts } from './render.ts'
@@ -36,5 +40,38 @@ describe('the documentation pages', () => {
 
   it('read a skill’s description from its front matter', () => {
     expect(skillParts('---\nname: a\ndescription: Does a thing.\n---\n# A\n')).toEqual({ description: 'Does a thing.', body: '# A\n' })
+  })
+})
+
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+
+describe('the workflows', () => {
+  it('deploy by hand and for a full release, and build on a pull request', () => {
+    expect(read('.github/workflows/pages.yml')).toMatch(/^ {2}workflow_dispatch:\n/m)
+    const pages = read('.github/workflows/release.yml').split(/^ {2}pages:\n/m)[1]
+    expect(pages).toContain('needs: dispatch')
+    expect(pages).toContain('uses: ./.github/workflows/pages.yml')
+    expect(pages).toContain('ref: v${{ needs.dispatch.outputs.version }}')
+    expect(read('.github/workflows/ci.yml')).toContain('run: npm run site:build')
+  })
+})
+
+describe.skipIf(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH === undefined)('the built site, in Chromium', () => {
+  it('has the home page, the documentation, the skills and the examples with their output and pictures', { timeout: 120_000 }, () => {
+    const out = mkdtempSync(join(tmpdir(), 'drawing-board-site-'))
+    try {
+      execFileSync(process.execPath, [fileURLToPath(new URL('./build.ts', import.meta.url)), out], { stdio: 'pipe' })
+      const page = (folder: string) => readFileSync(join(out, folder, 'index.html'), 'utf8')
+      expect(page('')).toContain('href="docs/start/"')
+      expect(page('docs/lint')).toContain('unlabelled-field')
+      expect(page('skills/ux-picture')).toContain('Showing a UX bug or fix with a picture')
+      expect(page('examples')).toContain('$ drawing-board check\nThe design canvas snapshot is in step.')
+      for (const picture of ['Loans-side-by-side.png', 'loan-desktop-before-after.png']) {
+        expect(page('examples')).toContain(`src="${picture}"`)
+        expect(existsSync(join(out, 'examples', picture))).toBe(true)
+      }
+    } finally {
+      rmSync(out, { recursive: true, force: true })
+    }
   })
 })
