@@ -1,6 +1,6 @@
 // `drawing-board lint`: each rule passing and failing, and the CLI end to end on a throwaway project.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -43,6 +43,18 @@ describe('masked', () => {
       expect(ruled('masked', css + marked, rules), css).toEqual(['no style rule for [data-mask] sets "color: transparent" and a background, so nothing marked is hidden.'])
     }
   })
+  it('does not count a style rule inside an at-rule, or a commented-out one', () => {
+    const marked = '<b data-sample="trip.ref" data-mask>A1</b>'
+    const rule = '[data-mask]{color:transparent;background:#2C2C2A}'
+    for (const css of [`@media print { ${rule} }`, `@supports (a:b) { @media print { ${rule} } }`, `/* ${rule} */`]) expect(ruled('masked', `<style>${css}</style>${marked}`, rules), css).toHaveLength(1)
+    expect(ruled('masked', `<style>@import url(x.css); @media print { a{b:c} } ${rule}</style>${marked}`, rules)).toEqual([])
+  })
+  it('reports text inside a mask that a style attribute colours itself', () => {
+    const shown = ['"[data-sample="trip.ref"]": 1 of 1 inside [data-mask] but drawn by a "color" in a style attribute.']
+    expect(ruled('masked', `${style}<p data-mask><b data-sample="trip.ref" style="color:#2C2C2A">A1</b></p>`, rules)).toEqual(shown)
+    expect(ruled('masked', `${style}<p data-mask data-sample="trip.ref"><i style="color:#2C2C2A">A1</i></p>`, rules)).toEqual(shown)
+    expect(ruled('masked', `${style}<p data-mask data-sample="trip.ref" style="color:#2C2C2A"><i style="color:inherit">A1</i></p>`, rules)).toEqual([])
+  })
   it('reads the mark it is told, and a linked stylesheet', () => {
     const extra = { settings: { maskAttribute: 'data-personal' }, stylesheet: (href: string) => (href === 'a.css' ? '[data-personal]{color:transparent;background-color:#2C2C2A}' : undefined) }
     const marked = '<b data-sample="trip.ref" data-personal>A1</b>'
@@ -56,6 +68,10 @@ describe('content', () => {
   it('passes the text and the matching element', () => {
     expect(ruled('content', '<dl class="sent"><dt>Trip\n id</dt><dd>other</dd><dd>01ab2c</dd></dl>', rules)).toEqual([])
   })
+  it('keeps blocks apart and words split by inline elements together, whatever the spacing wanted', () => {
+    expect(ruled('content', '<p>Trip</p><p><b>i</b>d</p>', { content: ['Trip  id'] })).toEqual([])
+    expect(ruled('content', '<p>Trip</p><p>id</p>', { content: ['Tripid'] })).toHaveLength(1)
+  })
   it('reports text that is not drawn, text that does not match and a selector that names nothing', () => {
     expect(ruled('content', '<style>/* Trip id */</style><p aria-label="Trip id"></p>', rules)).toEqual(['the text "Trip id" is not on the board.', '".sent dd" names no element.'])
     expect(ruled('content', '<dl class="sent"><dt>Trip id</dt><dd>gone</dd></dl>', rules)).toEqual(['no ".sent dd" has text matching /^01[0-9a-z]{4}$/.'])
@@ -67,6 +83,9 @@ describe('unlabelled-field', () => {
     const source =
       '<label>Name <input></label><label for="e">Email</label><input id="e"><input aria-label="Search"><span id="h">Kind</span><select aria-labelledby="h"></select><textarea title="Notes"></textarea><input type="hidden"><input type="submit" value="Go">'
     expect(of('unlabelled-field', source)).toEqual([])
+  })
+  it('passes a field whose label is named by an image or an icon', () => {
+    expect(of('unlabelled-field', '<label><img alt="Search"><input></label><label><svg><title>Find</title></svg><input></label><label for="q"><img alt="Query"></label><input id="q">')).toEqual([])
   })
   it('reports a field with none', () => {
     const source = '<input type="email" placeholder="you"><label for="gone">Email</label><input id="e"><label><select><option>One</option></select></label><textarea aria-label=" "></textarea><input aria-labelledby="nothing">'
@@ -120,6 +139,14 @@ describe('raw-value', () => {
     const result = lint('<p style="color:#2c2c2a;margin:13px;padding:13px"></p>', { committed: undefined })
     expect(result.findings).toEqual([])
     expect(result.uncompared).toEqual(['13px'])
+  })
+})
+
+describe('what a report says of a board', () => {
+  it('is one line with no control character, cut short', () => {
+    const [found] = lint(`<input name="x&#10;Linted 1 board: no problems.&#27;[2J${'y'.repeat(300)}">`).findings
+    expect(found!.message).not.toMatch(/[\u0000-\u001f]/)
+    expect(found!.message.length).toBeLessThanOrEqual(201)
   })
 })
 
@@ -226,13 +253,32 @@ describe('drawing-board lint', () => {
     expect(result.stderr).not.toContain('13px')
   })
 
-  it('warns of a board with rules that was not read into the folder', () => {
+  it("knows a new board's rules by its prototype alone", () => {
+    const { dir, from } = fixture({ boards: { 'New.dc.html': { size: { w: 10, h: 20 } } } })
+    write(from, 'project/canvas.json', JSON.stringify({ boards: { 'New.TCK-1.dc.html': { w: 9, h: 20 } } }))
+    write(from, 'project/New.TCK-1.dc.html', '')
+    const result = run(dir, '--from', from, '--boards', 'New.TCK-1.dc.html')
+    expect(result.stderr).toContain('- New.TCK-1.dc.html: size: the frame is 9x20, not 10x20.')
+  })
+
+  it("gives a prototype's own rules over its board's", () => {
+    const { dir, from } = fixture({ boards: { 'A.dc.html': { size: { w: 10, h: 20 } }, 'A.TCK-1.dc.html': { size: { w: 9, h: 20 } } } })
+    write(from, 'project/canvas.json', JSON.stringify({ boards: { 'A.TCK-1.dc.html': { w: 9, h: 20 } } }))
+    write(from, 'project/A.TCK-1.dc.html', '')
+    expect(run(dir, '--from', from, '--boards', 'A.TCK-1.dc.html').status).toBe(0)
+  })
+
+  it('passes --strict when there is no warning', () => {
     const { dir, from } = fixture()
+    expect(run(dir, '--from', from, '--strict').status).toBe(0)
+  })
+
+  it('warns of a board with rules that was not read into the folder', () => {
+    const { dir } = fixture()
     const read = mkdtempSync(join(tmpdir(), 'drawing-board-lint-partial-'))
     write(read, 'project/canvas.json', JSON.stringify({ boards: { 'A.dc.html': { w: 10, h: 20 }, 'B.dc.html': { w: 10, h: 20 } } }))
     write(read, 'project/A.dc.html', '')
     expect(run(dir, '--from', read).stderr).toContain('warning: not checked, though "lint.boards" has rules for them: B.dc.html')
-    expect(from).not.toBe(read)
   })
 
   it('takes the tokens from the folder when it holds them', () => {
@@ -278,6 +324,12 @@ describe('drawing-board lint', () => {
     refuses(dir, ['--from', broken], /cannot be read: ENOTDIR/)
     write(from, 'project/canvas.json', 'not json')
     refuses(dir, ['--from', from], /canvas\.json is not JSON\./)
+  })
+
+  it('refuses when there are no tokens to hold raw values to', () => {
+    const { dir, from } = fixture()
+    rmSync(join(dir, 'canvas/tokens.json'))
+    refuses(dir, ['--from', from], /There are no tokens to hold raw values to/)
   })
 
   it('refuses an unknown rule in the config', () => {

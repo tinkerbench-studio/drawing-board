@@ -89,7 +89,7 @@ It exits 1 with a line for each problem, `- <Board>.dc.html: <rule>: <what>`, an
 
 | Rule | Reports |
 | --- | --- |
-| `unlabelled-field` | An `<input>`, `<select>` or `<textarea>` with no label: no `<label>` around it or `for` its id, and no `aria-label`, `aria-labelledby` or `title`. A placeholder is not a label. Hidden and button inputs are left alone |
+| `unlabelled-field` | An `<input>`, `<select>` or `<textarea>` with no label: no `<label>` around it or `for` its id, and no `aria-label`, `aria-labelledby` or `title`. An image's `alt` or an icon's `<title>` in a label counts. A placeholder is not a label. Hidden and button inputs are left alone |
 | `clickable-div` | A `<div>` with an `onclick`, or with the role `button` or `link` |
 | `email` | An email address, in the text, an attribute or the board's data, that is not on an example domain (`example.com`, `.net`, `.org`, `.example`, `.test`, `.invalid`, `.localhost`) or one `lint.emailDomains` lists |
 | `raw-value` | A colour, or a size in `px`, `rem`, `em` or `pt`, written out in the board's `<style>` rules, `style` attributes or SVG paint, that is not the value of a token and is not already in the board's committed copy. Zero, percentages and viewport units are not reported, and linked stylesheets are not read for this rule |
@@ -128,7 +128,9 @@ The per-board rules, and the two other settings, go in `drawing-board.config.jso
 - `masked` lists elements that must be hidden. Each selector must name at least one element, every element it names
   must carry the mask attribute or be inside one that does, and a style rule for that attribute alone
   (`[data-mask]{…}`, in the board or a stylesheet it links from the folder) must set `color: transparent` and a
-  background. It does not look for the same words written elsewhere on the board.
+  background. A rule inside a media query or another at-rule does not count, and an element inside a mask whose
+  `style` attribute sets a `color` of its own is reported. It does not follow the rest of the cascade (a class that
+  recolours), and does not look for the same words written elsewhere on the board.
 - `content` lists what must be on the board: a text that is drawn, or `{ "selector", "matches"? }`, an element that
   must be there and, with `matches`, one of them must have text matching that regular expression.
 - A selector is tags, `.classes`, `#ids`, `[attributes]` and `[attribute="value"]` (a value with no space), with

@@ -21,11 +21,22 @@ const placed = (node: Node, ancestors: Node[] = []): Placed[] =>
   [...(node.childNodes ?? []), ...(node.content?.childNodes ?? [])].flatMap(child => (child.tagName === undefined ? [] : [{ node: child, ancestors }, ...placed(child, [...ancestors, child])]))
 
 const UNDRAWN = new Set(['style', 'script', 'title'])
+/** Elements whose text runs on from their neighbours', so a word split across them stays one word. */
+const INLINE = new Set(['a', 'abbr', 'b', 'code', 'em', 'i', 'mark', 'small', 'span', 'strong', 'sub', 'sup', 'u'])
+const childrenOf = (node: Node): Node[] => [...(node.childNodes ?? []), ...(node.content?.childNodes ?? [])]
+const collapsed = (text: string) => text.replace(/\s+/g, ' ').trim()
 /** An element's drawn text, whitespace collapsed: never a style's, a script's or the document title's. */
 const drawnText = (node: Node): string => {
-  const read = (at: Node): string => (at.nodeName === '#text' ? (at.value ?? '') : UNDRAWN.has(at.tagName ?? '') ? ' ' : [...(at.childNodes ?? []), ...(at.content?.childNodes ?? [])].map(read).join(''))
-  return read(node).replace(/\s+/g, ' ').trim()
+  const read = (at: Node): string => {
+    if (at.nodeName === '#text') return at.value ?? ''
+    if (UNDRAWN.has(at.tagName ?? '')) return ' '
+    const text = childrenOf(at).map(read).join('')
+    return at.tagName === undefined || INLINE.has(at.tagName) ? text : ` ${text} `
+  }
+  return collapsed(read(node))
 }
+/** Whether something inside names it: drawn text, or the name of an image or an icon. */
+const hasName = (node: Node): boolean => drawnText(node) !== '' || filled(attr(node, 'aria-label')) || filled(attr(node, 'alt')) || childrenOf(node).some(child => (child.tagName === 'svg' && childrenOf(child).some(part => part.tagName === 'title')) || hasName(child))
 const rawText = (node: Node): string => (node.childNodes ?? []).map(child => child.value ?? '').join('')
 
 // ---- CSS
@@ -117,7 +128,6 @@ const filled = (value: string | undefined) => value !== undefined && value.trim(
 const unlabelledFields = (all: Placed[]): string[] => {
   const byId = new Map(all.flatMap(({ node }) => (filled(attr(node, 'id')) ? [[attr(node, 'id')!, node] as const] : [])))
   const labels = all.filter(({ node }) => node.tagName === 'label')
-  const names = (label: Node) => drawnText(label) !== '' || filled(attr(label, 'aria-label'))
   return all.flatMap(({ node, ancestors }) => {
     const tag = node.tagName!
     const type = (attr(node, 'type') ?? '').toLowerCase()
@@ -127,9 +137,9 @@ const unlabelledFields = (all: Placed[]): string[] => {
       filled(attr(node, 'aria-label')) ||
       filled(attr(node, 'title')) ||
       (attr(node, 'aria-labelledby') ?? '').split(/\s+/).some(ref => byId.has(ref)) ||
-      (filled(id) && labels.some(label => attr(label.node, 'for') === id && names(label.node))) ||
+      (filled(id) && labels.some(label => attr(label.node, 'for') === id && hasName(label.node))) ||
       // An option's or a textarea's own text does not name its field.
-      ancestors.some(a => a.tagName === 'label' && (filled(attr(a, 'aria-label')) || drawnText(without(a, node)) !== ''))
+      ancestors.some(a => a.tagName === 'label' && hasName(without(a, node)))
     if (labelled) return []
     const which = ['id', 'name', 'type', 'placeholder'].flatMap(name => (attr(node, name) === undefined ? [] : [`${name}="${attr(node, name)}"`])).slice(0, 2)
     return [`<${[tag, ...which].join(' ')}> has no label.`]
@@ -171,9 +181,27 @@ const emails = (root: Node, allowed: readonly string[]): string[] => {
 
 // ---- per-board rules
 
+/** A stylesheet without its at-rules, whose rules may not apply to the board as it is drawn. */
+const outsideAtRules = (css: string): string => {
+  let kept = ''
+  let depth = 0
+  let skipping = false
+  for (const c of uncommented(css)) {
+    if (depth === 0 && c === '@') skipping = true
+    if (!skipping) kept += c
+    if (c === '{') depth++
+    else if (c === '}') depth = Math.max(0, depth - 1)
+    if (skipping && depth === 0 && (c === '}' || c === ';')) skipping = false
+  }
+  return kept
+}
+
+/** Whether a `style` attribute gives its element's text a colour of its own, which a mask on an element outside it does not reach. */
+const coloursItself = (node: Node): boolean => declarations(attr(node, 'style') ?? '').some(d => d.property === 'color' && !/^(transparent|inherit|currentcolor)\b/i.test(d.value))
+
 /** Whether a stylesheet hides what carries the mask attribute: its text transparent, on a background that is drawn. */
 const masks = (css: string, attribute: string): boolean =>
-  cssRules(css)
+  cssRules(outsideAtRules(css))
     .filter(rule => rule.selectors.includes(`[${attribute}]`))
     .some(rule => {
       const set = new Map(declarations(rule.body).map(d => [d.property, d.value.replace(/\s*!important$/i, '').toLowerCase()]))
@@ -187,20 +215,26 @@ const boardRuleFindings = (input: { root: Node; all: Placed[]; rules: BoardRules
   const { size } = rules
   if (size !== undefined && (frame === undefined || frame.w !== size.w || frame.h !== size.h)) found.push({ rule: 'size', message: `the frame is ${frame === undefined ? 'not in canvas.json' : `${frame.w}x${frame.h}`}, not ${size.w}x${size.h}.` })
   const select = (selector: string) => selectFrom(root, selector)
-  const masked = (node: Node) => {
-    const at = all.find(p => p.node === node)!
-    return [node, ...at.ancestors].some(n => attr(n, maskAttribute) !== undefined)
+  /** Whether the element is under a mask, and whether something between that mask and its text draws itself anyway. */
+  const hidden = (node: Node): 'hidden' | 'unmarked' | 'recoloured' => {
+    const path = [...all.find(p => p.node === node)!.ancestors, node]
+    const mask = path.findIndex(n => attr(n, maskAttribute) !== undefined)
+    if (mask === -1) return 'unmarked'
+    return [...path.slice(mask + 1), ...placed(node).map(p => p.node)].some(coloursItself) ? 'recoloured' : 'hidden'
   }
   if (rules.masked !== undefined && !masks(input.css, maskAttribute)) found.push({ rule: 'masked', message: `no style rule for [${maskAttribute}] sets "color: transparent" and a background, so nothing marked is hidden.` })
   for (const selector of rules.masked ?? []) {
     const named = select(selector)
     if (named.length === 0) found.push({ rule: 'masked', message: `"${selector}" names no element.` })
-    const bare = named.filter(node => !masked(node)).length
+    const states = named.map(hidden)
+    const bare = states.filter(state => state === 'unmarked').length
     if (bare > 0) found.push({ rule: 'masked', message: `"${selector}": ${bare} of ${named.length} not inside [${maskAttribute}].` })
+    const shown = states.filter(state => state === 'recoloured').length
+    if (shown > 0) found.push({ rule: 'masked', message: `"${selector}": ${shown} of ${named.length} inside [${maskAttribute}] but drawn by a "color" in a style attribute.` })
   }
   for (const wanted of rules.content ?? []) {
     if (typeof wanted === 'string') {
-      if (!drawnText(root).includes(wanted)) found.push({ rule: 'content', message: `the text "${wanted}" is not on the board.` })
+      if (!drawnText(root).includes(collapsed(wanted))) found.push({ rule: 'content', message: `the text "${wanted}" is not on the board.` })
       continue
     }
     const named = select(wanted.selector)
@@ -211,6 +245,12 @@ const boardRuleFindings = (input: { root: Node; all: Placed[]; rules: BoardRules
 }
 
 // ---- one board
+
+/** Board text as it goes into a report: on one line, with no control character to forge another or drive a terminal, and cut short. */
+const printable = (text: string, length = 200): string => {
+  const line = text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')
+  return line.length > length ? `${line.slice(0, length)}…` : line
+}
 
 export type Frame = { w: number; h: number }
 export type BoardInput = {
@@ -246,7 +286,7 @@ export const lintBoard = (input: BoardInput): { findings: Finding[]; uncompared:
     ...[...new Set(emails(root, input.settings?.emailDomains ?? []))].map(message => ({ rule: 'email' as const, message })),
     ...(input.committed === undefined ? [] : fresh.map(written => ({ rule: 'raw-value' as const, message: `${written} is not a token and not in the committed copy.` }))),
   ]
-  return { findings: found.map(f => ({ board: input.board, ...f })), uncompared: input.committed === undefined ? fresh : [] }
+  return { findings: found.map(f => ({ board: printable(input.board), rule: f.rule, message: printable(f.message) })), uncompared: input.committed === undefined ? fresh.map(value => printable(value)) : [] }
 }
 
 // ---- a folder
@@ -296,7 +336,8 @@ export const lintFolder = (config: Config, from: string, named?: readonly string
   const snapshots = snapshotConfigs(config).map(c => project(c))
   const recorded = snapshots.flatMap(p => p.metas().map(m => m.file))
   const rules = config.lint?.boards ?? {}
-  const known = new Set([...listed, ...held, ...recorded])
+  // A rule for a new board may be known only by its prototype, before it is folded in.
+  const known = new Set([...listed, ...held, ...recorded].flatMap(file => [file, baseName(file)]))
   const unknownRules = Object.keys(rules).filter(board => !known.has(board))
   if (unknownRules.length > 0) throw new SnapshotError(`"lint.boards" names ${unknownRules.join(', ')}: no such board on the canvas or in a snapshot.`)
 
