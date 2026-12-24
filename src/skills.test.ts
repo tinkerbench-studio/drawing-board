@@ -122,3 +122,42 @@ describe('editing the page index', () => {
     expect(readme).toContain('None publishes or deletes anything on a')
   })
 })
+
+describe('handing over at approval', () => {
+  const change = skill('design-change')
+  const between = (from: string, to: string) => change.slice(change.indexOf(from), change.indexOf(to))
+  const approval = between(' 6. **', ' 7. **')
+  const note = between(' ## The hand-over note ', ' ## Before you ask the design reviewer ')
+
+  it('says when to write the note, where it goes and what it lists, with an example', () => {
+    expect(approval).toContain('Before you ask for approval')
+    expect(approval).toContain('**Write the hand-over note**')
+    expect(note).toContain('Write it before the approval request (step 6), as a comment on the ticket')
+    expect(note).toContain('- the canvas links - the prototype page and its version')
+    expect(note).toContain('each prototype board, the main board it becomes, the page it goes on and the story it maps to')
+    expect(note).toContain('- the decisions taken - what is left to do')
+    expect(note).toContain('```text Hand-over for TCK-45')
+    expect(note).toContain('Settings.TCK-45.dc.html -> Settings.dc.html, page account, story Pages/Settings')
+  })
+
+  it('keeps board source out of the note', () => {
+    expect(note).toContain("It holds **names and versions, never a board's source**")
+  })
+
+  it('pushes to the draft pull request before asking', () => {
+    expect(approval).toMatch(/Before you ask for approval, in this order: - \*\*Push the work so far\*\* to the ticket's draft pull request/)
+  })
+
+  it('asks for a fresh session where the ticket tool offers it, and otherwise carries on', () => {
+    expect(approval).toContain("**Ask for a fresh session to build** in the approval request, where the project's ticket tool offers it.")
+    expect(approval).toContain('Where it does not, ask for approval as usual and carry on in this session.')
+  })
+
+  it('brings the note up to date after feedback', () => {
+    expect(between(' 7. **', ' 8. **')).toContain('bring the hand-over note up to date before you ask again')
+  })
+
+  it('has a fresh session start from the note and read each board before publishing', () => {
+    expect(between(' 8. **', ' 9. **')).toContain('**A fresh session starts from the hand-over note**, and still reads each board it will change from the canvas before publishing')
+  })
+})

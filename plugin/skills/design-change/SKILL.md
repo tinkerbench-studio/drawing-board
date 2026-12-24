@@ -64,8 +64,16 @@ changes to it start there.
    set the board's height to it, so nothing is cut off. Prefix a prototype's own CSS classes so they
    cannot clash with the shared stylesheet. Fix what is broken.
 6. **Show the owner** the canvas link, what changed and what is open. Do not build, and do not
-   open a pull request that changes what a person sees, from a prototype.
-7. **Apply feedback** until the owner agrees.
+   open a pull request that changes what a person sees, from a prototype. Before you ask for
+   approval, in this order:
+   - **Push the work so far** to the ticket's draft pull request (open it as a draft when the ticket
+     has none), because a new cloud session starts from a fresh clone. With nothing to commit, there
+     is nothing to push.
+   - **Write the hand-over note** ("The hand-over note", below).
+   - **Ask for a fresh session to build** in the approval request, where the project's ticket tool
+     offers it. Where it does not, ask for approval as usual and carry on in this session.
+7. **Apply feedback** until the owner agrees. When the design changes, bring the hand-over note up
+   to date before you ask again, and push anything new first.
 8. **On the go-ahead, fold in, in one step:** check the free files on the main canvas first (above).
    Move the agreed boards onto their flow's page (`flow-pages`), delete the prototype page, publish
    only the files you changed, and refresh the snapshot for those boards (`canvas-sync`). With a
@@ -74,6 +82,9 @@ changes to it start there.
    notes that pointed to them; another ticket's stay as they are. Map each new board to its story, or say it is not
    built yet. Record the folded boards and the canvas version on the ticket. A design-only ticket
    still refreshes the snapshot in its own pull request; it does not leave that to the build.
+   **A fresh session starts from the hand-over note**, and still reads each board it will change from
+   the canvas before publishing (`canvas-sync`, "Canvas files you work from"): the note holds no
+   source, and a board may have changed since it was written.
    **Commands:** read the main canvas's index and the boards to be replaced into one folder, and the
    prototypes canvas's index and copies into another. Run
    `drawing-board fold-in --from <main folder> --source <prototypes folder> --ticket <KEY> --page <flow page> --boards A.dc.html,B.dc.html`,
@@ -82,6 +93,31 @@ changes to it start there.
    project uses one shared prototype page, which it keeps.
 9. **Then the code.** Build the agreed board as a component or page in Storybook from the library's
    components and tokens, then put the app behind it.
+
+## The hand-over note
+
+The session that drew the design carries all of it on every later call; a fresh one can build from
+a short note. Write it before the approval request (step 6), as a comment on the ticket, and keep
+that one note up to date (step 7). It lists:
+
+- the canvas links
+- the prototype page and its version (the canvas version you last published or read)
+- each prototype board, the main board it becomes, the page it goes on and the story it maps to (or
+  "not built yet")
+- the decisions taken
+- what is left to do
+
+It holds **names and versions, never a board's source**. For example:
+
+```text
+Hand-over for TCK-45
+Canvases: main <link>, prototypes <link>
+Prototype page: TCK-45, version 128
+- Settings.TCK-45.dc.html -> Settings.dc.html, page account, story Pages/Settings
+- Invite.TCK-45.dc.html -> Invite.dc.html (new), page account, story not built yet
+Decided: invite in an inline form, not a dialog
+Left: fold in, refresh the snapshot, build both stories, put the app behind them
+```
 
 ## Before you ask the design reviewer
 
