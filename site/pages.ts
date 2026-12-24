@@ -6,7 +6,7 @@ export type ReadmePage = { slug: string; name: string; sections: readonly string
 
 export const README_PAGES: readonly ReadmePage[] = [
   { slug: 'start', name: 'Use it in a project', sections: ['Using it in a project', 'Setting it up in a project', 'The commands a project provides'] },
-  { slug: 'commands', name: 'Commands', sections: ['The commands: `@tinkerbench-studio/drawing-board`', 'Which Chromium', 'Marking views unchanged'] },
+  { slug: 'commands', name: 'Commands', sections: ['The commands: `@tinkerbench-studio/drawing-board`', 'What `render-check` measures', 'Which Chromium', 'Marking views unchanged'] },
   { slug: 'lint', name: 'Linting boards', sections: ['Linting boards: `lint`'] },
   { slug: 'page-index', name: 'The page index', sections: ['Editing the page index: `prototype`, `fold-in` and `clean-up`'] },
   {

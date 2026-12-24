@@ -1,4 +1,4 @@
-// The story half of `annotate` and `layout`: where a board's story is drawn from. By default the story is the one in
+// The story half of `annotate`, `layout` and `render-check`: where a board's story is drawn from. By default the story is the one in
 // the built Storybook its map entry names; a project that draws stories another way (from saved markup, say) returns the
 // page from its `storyPage()` hook. Both come back as a URL to open, with what the banner needs to name it.
 import { existsSync, readFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ import { BoardShotError } from './board-shot.ts'
 import type { Config } from './config.ts'
 import type { Hooks } from './hooks.ts'
 import { serve } from './pictures-run.ts'
-import { storyUrl } from './pictures.ts'
+import { STORY_READY, storyUrl } from './pictures.ts'
 import { project } from './project.ts'
 
 export type IndexEntry = { id: string; title: string; name: string; type?: string }
@@ -41,21 +41,29 @@ export type StorySide = { url: string; ready: string; title: string; name: strin
 
 export type StorySideOptions = { storybook?: string; storyId?: string; theme?: string }
 
-/** The story a mapped board is drawn beside: the `storyPage()` hook's page when the project has one and it returns one, else the built Storybook's. */
-export const openStorySide = async (config: Config, hooks: Hooks, board: string, options: StorySideOptions = {}): Promise<StorySide> => {
+/** The page the project's `storyPage()` hook draws for a mapped board, served; undefined with no hook, or one that returns none. */
+export const openHookedStory = async (config: Config, hooks: Hooks, board: string): Promise<StorySide | undefined> => {
   const canvas = project(config)
   const entry = canvas.map()[board]
+  if (entry?.story === undefined) return undefined
+  const page = typeof entry.page === 'string' ? entry.page : undefined
+  const hooked = await hooks.storyPage?.({ config, canvas, board, story: entry.story, ...(page === undefined ? {} : { page }) })
+  if (hooked === undefined) return undefined
+  const served = await serve(resolve(hooked.assets ?? config.root), { '/story.html': hooked.html })
+  return { url: `${served.base}/story.html`, ready: hooked.ready ?? 'body > *', title: entry.story, name: 'the project’s storyPage() hook', id: 'storyPage', hooked: true, close: () => closeAll(served.server) }
+}
+
+/** The story a mapped board is drawn beside: the `storyPage()` hook's page when the project has one and it returns one, else the built Storybook's. */
+export const openStorySide = async (config: Config, hooks: Hooks, board: string, options: StorySideOptions = {}): Promise<StorySide> => {
+  const entry = project(config).map()[board]
   if (entry?.story === undefined) throw new BoardShotError(`${board} maps to no story, so there is nothing to put beside it.`)
   const page = typeof entry.page === 'string' ? entry.page : undefined
-  const hooked = options.storyId === undefined ? await hooks.storyPage?.({ config, canvas, board, story: entry.story, ...(page === undefined ? {} : { page }) }) : undefined
-  if (hooked !== undefined) {
-    const served = await serve(resolve(hooked.assets ?? config.root), { '/story.html': hooked.html })
-    return { url: `${served.base}/story.html`, ready: hooked.ready ?? 'body > *', title: entry.story, name: 'the project’s storyPage() hook', id: 'storyPage', hooked: true, close: () => closeAll(served.server) }
-  }
+  const hooked = options.storyId === undefined ? await openHookedStory(config, hooks, board) : undefined
+  if (hooked !== undefined) return hooked
   const storybook = resolve(options.storybook ?? config.storybook)
   const story = pickStory(storybookEntries(storybook), entry.story, page, options.storyId)
   const built = await serve(storybook)
-  return { url: storyUrl(built.base, story.id, options.theme), ready: '#storybook-root > *, #root > *', title: story.title, name: story.name, id: story.id, hooked: false, close: () => closeAll(built.server) }
+  return { url: storyUrl(built.base, story.id, options.theme), ready: STORY_READY, title: story.title, name: story.name, id: story.id, hooked: false, close: () => closeAll(built.server) }
 }
 
 const closeAll = (server: Server) => void server.close()

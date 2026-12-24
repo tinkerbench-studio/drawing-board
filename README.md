@@ -184,12 +184,46 @@ prints the one they would start and why:
 | --- | --- |
 | `drawing-board annotate [--board <Board>.dc.html] [--storybook <dir>] [--story-id <id>] [--width N] [--theme light\|dark]` | The picture a UX change carries: the board's committed copy beside its story from the built Storybook, at one width, each under a banner naming where it came from (DESIGN CANVAS: the board, canvas link and copy version; STORYBOOK: the story, its id, the commit), every difference boxed on both sides with the same number in its own colour, and a table. Writes `<out>/shots/<Board>-side-by-side.png` and `.md`. With no `--board`, every board a story shows. With no `--theme`, each board is drawn once for each of the `themes` setting, as `<Board>-side-by-side-<theme>.png` (and `.md`); with `--theme`, or with no `themes` set, once, as `<Board>-side-by-side.png`. **A change of output name:** a project that sets `themes` and ran `annotate` with no `--theme` now gets the `-<theme>` names and no `<Board>-side-by-side.png`; pass `--theme <theme>` to keep the single, unsuffixed picture. `board-shot` is its earlier name and still works. In code: `boardShots` from `'@tinkerbench-studio/drawing-board/pictures'` (see "The functions behind the commands" below). The story is the one in the built Storybook unless the project's `storyPage()` hook (below) draws it. A page the `storyPage()` hook draws does not change with the theme, so the looped pictures of it are alike and its banner names no theme. The differences come from `<differences>/<Board>.json` (the `differences` setting; `<snapshot>/differences/` unless set) when there is one, else from the comparison below (only what is visible; the table says so) |
 | `drawing-board layout [--board <Board>.dc.html] [--storybook <dir>] [--story-id <id>] [--width N] [--tolerance N] [--attr <attribute>] [--origin <selector>]` | Where the named landmarks sit on each board and on its story, measured from the top left of the screen at one width and in one font. A landmark is an element marked `data-landmark="name"` on the board and on the component the story draws (`--attr` names another attribute; `--origin` a selector to measure from, when the screen sits at an offset). Two boxes within `--tolerance` pixels (2 by default) are the same; each is reported as same, moved, resized, or on one side only. Writes `<out>/layout/layout.md`, and for every screen outside tolerance or with nothing marked a picture of each side (`<Board>-board.png`, `<Board>-story.png`). Advisory: it never sets an exit code. A board whose story cannot be drawn is listed as not measured |
+| `drawing-board render-check --boards A.dc.html,B.dc.html [--storybook <dir>] [--width N] [--theme light\|dark] [--boards-dir <dir>]` | What can be measured on the named boards and their stories: sideways scroll, targets under 44 px, low contrast and unlabelled controls ("What `render-check` measures", below). Exits 1 when it finds something or could not check something |
 | `drawing-board compare [--storybook <dir>]` | Each board a story shows beside that story from the built Storybook, compared by wording: the headings, buttons, links, labels and list items only on one side, leaving values out (`decided` in a map entry keeps an agreed difference apart). An element's text is its parts joined with a space, but none where a `/` meets the join, so an `owner/name` split across elements reads as one name. With the `compare` setting's options on, it also says whether the shared texts come in the same order and which state of the story is closest (below). The story's markup comes from the project's `storyMarkup()` hook (below) when it returns some, else from the built Storybook, which is then read only if a story needs it. Writes `<out>/compare.md` |
 | `drawing-board page-shots [--only page,page] [--theme <theme>] [--mark <selector>] [--out <dir>]` | The pages the project's `pages()` hook returns, each in every theme (set as `data-theme` on `<html>`) and a 390 px phone in the first; with no themes, as it is and its phone. Writes `<out>/pages/<page>-<variant>.png` |
 | `drawing-board required-pictures [--base <ref>]` | The stories and pages a diff touches and the pictures each needs, as JSON on stdout: `{ "touched": [{ "kind": "story"\|"page", "id", "file" }], "required": [{ "for": "<id>", "name": "<base>-<variant>", "unchanged"?: true }] }`. A picture marked `unchanged` renders the same and needs no upload ("Marking views unchanged", below). The changed paths come from stdin, one per line, or from `git diff --name-only <ref>...HEAD` with `--base`. A story (found by the `stories` globs; its id is its title in lower case with dashes, `UI/Card` is `ui-card`) is touched when its file, or a file it imports directly or through other imports, is in the diff, and every story is touched by a change to `.storybook/preview.*`. A page is touched the same way through the entry files the `pageSources()` hook returns (below); **with no `pageSources()` hook no page is ever touched**. Relative imports only; a folder with the same name as a file never stands in for the file. The names are `story-<id>-<variant>` and `<page>-<variant>`, the variants each of `themes` and `phone`, or `default` and `phone` when `themes` is empty. Any failure (an unreadable file, a hook that throws, a bad `--base`) exits 1 with the reason on stderr and nothing on stdout. A repository points its Tick-it `design.requiredPictures` at it (tinkerbench-studio/tick-it#TCK-1690) |
 | `drawing-board browser` | The Chromium the commands below would start and where it was found: the variable, the `chromium` setting, playwright-core's own or a known place ("Which Chromium", below). Fails, listing every path it looked in, when there is none |
 | `drawing-board story-shot <storybook-static-dir> <story-id> <out.png> [--width N] [--theme light\|dark]` | One story from a built Storybook, on its own page. With neither flag it writes `<out>-dark.png`, `<out>-light.png` and `<out>-phone.png` (dark, 390 px); the theme is passed as Storybook's `theme` global. `--list` prints the story ids |
 | `drawing-board compare-pictures <before-dir> <after-dir> <out-dir> [--from-x N] [--left BEFORE] [--right AFTER]` | Each picture in both folders, paired by name, before beside after under banners, with what changed outlined in red. The rows are lined up first, so a change that pushes a page down outlines only the change. It also keeps which pairs are identical, for `required-pictures` ("Marking views unchanged", below) |
+
+### What `render-check` measures
+
+Each named board's committed copy, and each of its stories, is drawn at a desktop width (1280 px, or `--width`) and at
+390 px. Its stories are every story with the title the board's map entry names, in each of the `themes` setting (or the
+one `--theme` asks for), or the page the `storyPage()` hook draws. A `page` the map entry names that the build does not
+have is listed as not checked, and the title's other stories are still drawn. A line is printed for each finding, naming the board
+or `story <id>`, the width and the element, and a total:
+
+```
+Ticket.dc.html at 390px: sideways scroll: the page is 900px wide; widest: div.wide "w"
+story pages-ticket--default at 1280px: target under 44px: button "Go" is 20×20
+story pages-ticket--default at 1280px: low contrast: p.faint "Faint words" is 1.6:1, needs 4.5:1
+story pages-ticket--default at 1280px: unlabelled control: input#q (Form elements must have labels)
+Checked 4 of 4 renders: 4 findings.
+```
+
+- **Sideways scroll**: the page is wider than the window. The element named is the one reaching furthest right. A board
+  drawn for a wide screen will scroll at 390 px. A page whose `html` or `body` hides or clips horizontal overflow
+  does not scroll, so what it cuts off is not reported.
+- **Targets**: links, buttons, form controls, `summary`, `[onclick]` and the matching ARIA roles that are under 44 px
+  wide or high, open shadow roots included. A control's `<label>` counts as part of it. Disabled controls, links inside a line of text and things
+  1 px or smaller (text for screen readers) are left out.
+- **Contrast and labels** are [axe-core](https://github.com/dequelabs/axe-core)'s rules, at the version this package
+  pins. What axe-core cannot decide (text over an image, say) is listed as `not measured` and does not fail the command.
+- **Not checked**: a board or story that cannot be drawn is listed as `not checked` with the reason, never as a pass:
+  no copy in the snapshot, no map entry, no story of that title in the build, a script error, a script or stylesheet of
+  its own that is not served, a Storybook error, or nothing drawn within 15 s. A board mapped `none` has no story, which
+  a note says.
+
+It refuses, checking nothing, a board name the snapshot does not have, and a Storybook build that is needed and not
+there (`--storybook` or the `storybook` setting; no build is needed when the `storyPage()` hook draws every story).
+In code: `renderCheck` from `'@tinkerbench-studio/drawing-board/pictures'`.
 
 ### Which Chromium
 
@@ -469,7 +503,7 @@ preferred name; an existing `.drawing-board` needs no change. An unknown setting
 | `prototypePages` | A ticket key (`NOK-12`, `proto-tck-153`) | A case-blind regular expression matched against each page's id and name; boards on a matching page are left out. A canvas in `canvases` may set its own |
 | `lint` | None (the general rules only) | Per-board rules, the mask attribute and extra email domains for `drawing-board lint` ("Linting boards", above) |
 | `tokensBoard` | None | A board that shows every token by `--name` and value, checked against the tokens |
-| `themes` | None | The themes `page-shots` draws and `annotate` draws each board in when no `--theme` is given, such as `["dark", "light"]` |
+| `themes` | None | The themes `page-shots` draws, `annotate` draws each board in and `render-check` draws each story in when no `--theme` is given, such as `["dark", "light"]` |
 | `hooks` | `<snapshot>/drawing-board.{ts,tsx,mts,mjs,js}` | The project's hook module |
 | `compare` | None (both off) | What `drawing-board compare` adds to the set difference: `{ "order": true, "closestState": true }`, below |
 | `checks` | None (all off) | The optional generic checks `drawing-board check` runs, below |
@@ -533,7 +567,7 @@ export const pages = () => ({ home: renderHome(sample) })
 export const pageSources = () => ({ home: ['src/pages/Home.tsx'] })
 
 /**
- * How a story is served, for `annotate` and `layout`: the page to draw beside the board, `{ html, assets?, ready? }`
+ * How a story is served, for `annotate`, `layout` and `render-check`: the page to draw beside the board, `{ html, assets?, ready? }`
  * (`assets` is a folder served at the page's root, for what the HTML links; `ready` a selector to wait for). It gets
  * `{ config, canvas, board, story, page? }`: the board's file and its map entry's story title and full-page export.
  * Return undefined to fall back to the built Storybook. A project with no built Storybook of its own, or one that
@@ -549,7 +583,7 @@ export const storyMarkup = ({ story }: HookContext & StoryRequest) => savedMarku
 ```
 
 Where the differences list lives is the `differences` setting; how a story is served is the `storyPage()` hook, both
-used by `annotate`, and the hook by `layout` as well.
+used by `annotate`, and the hook by `layout` and `render-check` as well.
 
 The module is bundled with esbuild (an optional peer dependency, needed only when there are hooks)
 into the project's `node_modules/.cache`, so it imports the project's own packages, TypeScript and JSX

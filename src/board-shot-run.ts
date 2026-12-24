@@ -10,7 +10,7 @@ import { comparePage, comparisonReport, compareStates, type PageComparison } fro
 import type { Config } from './config.ts'
 import { HOOK_NAMES, loadHooks } from './hooks.ts'
 import { launch, launchOptions, serve } from './pictures-run.ts'
-import { storyUrl } from './pictures.ts'
+import { STORY_READY, storyUrl } from './pictures.ts'
 import { project } from './project.ts'
 import { openStorySide, pickStory, storybookEntries, type IndexEntry } from './story-side.ts'
 
@@ -202,12 +202,12 @@ export const compareStories = async (config: Config, storybookDir = config.story
         pages.push(comparePage(board, `${entry.story} › the project’s storyMarkup() hook`, entry.status ?? 'not classified', await boardPage.content(), markup!, decided, config.compare))
       } else {
         built ??= await serve(storybook)
-        const storyPage = await open(browser, storyUrl(built.base, story.id), width, '#storybook-root > *, #root > *')
+        const storyPage = await open(browser, storyUrl(built.base, story.id), width, STORY_READY)
         if (config.compare.closestState) {
           // Every state of the story, not only the one the map entry's page names: the closest one is the one compared.
           const states: Record<string, string> = {}
           for (const state of entries!.filter(e => e.type !== 'docs' && e.title === entry.story)) {
-            const page = state.id === story.id ? storyPage : await open(browser, storyUrl(built.base, state.id), width, '#storybook-root > *, #root > *')
+            const page = state.id === story.id ? storyPage : await open(browser, storyUrl(built.base, state.id), width, STORY_READY)
             states[state.name] = await inner(page)
             if (page !== storyPage) await page.close()
           }

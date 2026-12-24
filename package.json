@@ -47,6 +47,7 @@
     "site:build": "npm run build && node site/build.ts"
   },
   "dependencies": {
+    "axe-core": "4.14.1",
     "parse5": "8.1.1"
   },
   "peerDependencies": {

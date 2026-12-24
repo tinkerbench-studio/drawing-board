@@ -8,7 +8,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path'
 import type { Config } from './config.ts'
 import type { Compared } from './compared.ts'
 import { chosenChromium, fallbackChromium, noChromium, thisMachine, type ChromiumChoice, type Machine } from './chromium.ts'
-import { changeNote, compareFile, CONTENT_TYPES, pairPictures, storybookBase, storyIds, storyUrl, storyVariants, type CompareOptions, type StoryShotOptions } from './pictures.ts'
+import { changeNote, compareFile, CONTENT_TYPES, pairPictures, storybookBase, STORY_READY, storyIds, storyUrl, storyVariants, type CompareOptions, type StoryShotOptions } from './pictures.ts'
 
 /** What `launch` is told about the project: its `chromium` setting and the folder its relative paths start from. */
 export type LaunchOptions = { chromium?: readonly string[]; root?: string; machine?: Machine }
@@ -89,7 +89,7 @@ export const storyShot = async (options: StoryShotOptions, browserOptions: Launc
     for (const v of storyVariants(options, resolve(options.out!))) {
       const page = await browser.newPage({ viewport: { width: v.width, height: 800 } })
       await page.goto(storyUrl(base, options.id!, v.theme), { waitUntil: 'networkidle' })
-      await page.waitForSelector('#storybook-root > *, #root > *, .sb-errordisplay:visible', { timeout: 15000 }).catch(() => {
+      await page.waitForSelector(`${STORY_READY}, .sb-errordisplay:visible`, { timeout: 15000 }).catch(() => {
         throw new Error(`story ${options.id} drew nothing in 15 s: is the id in the build? (--list)`)
       })
       if (await page.locator('.sb-errordisplay:visible').count()) throw new Error(`Storybook shows an error for ${options.id}: ${(await page.locator('.sb-errordisplay').first().innerText()).slice(0, 300)}`)

@@ -129,7 +129,8 @@ The same few findings recur after the push. Check them yourself on the stories y
    left as the browser's.
 3. **Badges and chips** are the board's, from the shared stylesheet, not a new class.
 4. **The phone.** Each changed story at phone width: nothing clipped, nothing scrolling sideways,
-   targets 44 px or more, with the longest real value, not the short sample.
+   targets 44 px or more, with the longest real value, not the short sample. `drawing-board render-check --boards <Board>.dc.html` measures
+   scrolling and targets, and contrast and labels too, on each board and its stories; read what it says is not checked.
 5. **States.** Every state the change draws (empty, long, filtered, error) has a story.
 6. **Screen readers.** A count or mark beside words is hidden from the text it sits in and given
    its meaning in a label, so it is not read as part of the words.

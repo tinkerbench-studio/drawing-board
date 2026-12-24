@@ -2,6 +2,7 @@
 // drawing-board <snapshot|check|index|report|status|find> [--config <file>] [--canvas <id>]: the committed snapshot of a design canvas.
 // drawing-board <prototype|fold-in|clean-up> …: edits to a read canvas's page index, on disk only.
 // drawing-board <story-shot|compare-pictures> …: pictures for a UX change, with no config.
+// drawing-board render-check …: what can be measured on the named boards and their stories once rendered.
 // drawing-board lint --from <folder> …: what code can find on the boards of a folder read from the canvas.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -14,6 +15,7 @@ import { findBoards } from './find.ts'
 import { parseChanged, requiredPictures } from './required-pictures.ts'
 import { compareOptions, storyShotOptions } from './pictures.ts'
 import { loadHooks } from './hooks.ts'
+import { renderCheckOptions } from './render-check.ts'
 import { lintFolder } from './lint.ts'
 import { boardNameProblems, canvasFiles, checkProblems, checkWarnings, project, readFiles, storyTitles } from './project.ts'
 import { SnapshotError } from './sample.ts'
@@ -290,6 +292,7 @@ const USAGE = `Usage: drawing-board <snapshot|check|index|report> [--config <fil
        drawing-board layout [--board <Board>.dc.html] [--storybook <dir>] [--story-id <id>] [--width N] [--tolerance N] [--attr <attribute>] [--origin <selector>] [--out <dir>]
        drawing-board compare [--storybook <dir>]
        drawing-board page-shots [--out <dir>] [--theme <theme>] [--only page,page] [--mark <selector>]
+       drawing-board render-check --boards A.dc.html,B.dc.html [--storybook <dir>] [--width N] [--theme light|dark] [--boards-dir <dir>] [--canvas <id>]
        drawing-board story-shot <storybook-static-dir> <story-id> <out.png> [--width N] [--theme light|dark] | --list
        drawing-board compare-pictures <before-dir> <after-dir> <out-dir> [--from-x N] [--left BEFORE] [--right AFTER]
        drawing-board browser   (which Chromium the picture commands start, and why)
@@ -313,6 +316,13 @@ const browserCommand = async (command: string, argv: readonly string[], config: 
     const chosen = await run.whichChromium(options)
     return void console.log(`${chosen.path ?? "playwright-core's own browser"} (${chosen.source})`)
   }
+  if (command === 'render-check') {
+    const run = await import('./render-check-run.ts')
+    const { report, passed } = await run.renderCheck(config(), renderCheckOptions(argv))
+    console.log(report)
+    if (!passed) process.exitCode = 1
+    return
+  }
   if (command === 'layout') {
     const run = await import('./layout-run.ts')
     return void console.log((await run.layout(config(), run.layoutOptions(argv))).report)
@@ -325,7 +335,7 @@ const browserCommand = async (command: string, argv: readonly string[], config: 
   if (failed.length > 0) throw new Error(`Not made:\n${failed.map(f => `- ${f}`).join('\n')}`)
 }
 
-const BROWSER_COMMANDS = new Set(['browser', 'story-shot', 'compare-pictures', 'annotate', 'board-shot', 'layout', 'compare', 'page-shots'])
+const BROWSER_COMMANDS = new Set(['browser', 'story-shot', 'compare-pictures', 'annotate', 'board-shot', 'layout', 'compare', 'page-shots', 'render-check'])
 
 const main = async (argv: readonly string[]) => {
   const [command = '', ...rest] = argv
