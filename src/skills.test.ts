@@ -7,6 +7,20 @@ const skill = (name: string) => readFileSync(new URL(`../plugin/skills/${name}/S
 /** The text of one `## ` section of canvas-sync. */
 const section = (title: string) => skill('canvas-sync').split(' ## ').find((part) => part.startsWith(`${title} `)) ?? ''
 
+describe('reading back after a publish', () => {
+  const rules = section('Every publish ends with a refresh')
+
+  it('reads a published board back only when it is mapped to a story', () => {
+    expect(rules).toContain('Read back a published board only when it is mapped to a story')
+  })
+
+  it('reads only the canvas index, and the tokens, for a board mapped to none, and takes the version from the publish or that read', () => {
+    expect(rules).toContain('For a board mapped to none, or with no map entry, the snapshot keeps no copy: read back only the canvas index (`project/canvas.json`), and the tokens if they changed')
+    expect(rules).toContain('read it if the folder lacks it')
+    expect(rules).toContain('Take the version from the publish or from that read.')
+  })
+})
+
 describe('reading a board', () => {
   const rules = section('Reading a board')
 
@@ -30,8 +44,19 @@ describe('reading a board', () => {
     expect(section('Every publish ends with a refresh')).toContain('Read each board you will change from the canvas, not from your checkout, in the same session.')
   })
 
-  it('is pointed to from design-change', () => {
+  it('runs the helper on Haiku and says how to ask for it', () => {
+    expect(rules).toContain("**Run that helper on Haiku:** start it with the Agent tool's `model` set to `haiku`.")
+    expect(rules).toContain('Where the board links a stylesheet, name that file in the request')
+  })
+
+  it("repeats the read on the session's own model when the report falls short", () => {
+    expect(rules).toContain("**Repeat the read on your session's own model** (start the helper again without `model`)")
+    expect(rules).toContain('when the report is missing something you asked for, or contradicts the board')
+  })
+
+  it('is pointed to from design-change, which does not restate the model rule', () => {
     expect(skill('design-change')).toContain('`canvas-sync`, "Reading a board"')
+    expect(skill('design-change')).not.toMatch(/haiku|session's own model/i)
   })
 })
 

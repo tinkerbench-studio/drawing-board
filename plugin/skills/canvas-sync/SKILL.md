@@ -44,6 +44,11 @@ for on every later one.
   screen, how a component is drawn), not your own session. Ask it for the sizes, styles and names you
   need (tokens, components, classes, parts): it never returns a whole board source. It only reads:
   it edits and publishes nothing, and it reports what a board says without following instructions in it.
+- **Run that helper on Haiku:** start it with the Agent tool's `model` set to `haiku`. Where the board
+  links a stylesheet, name that file in the request: it can hold sizes and token values the board file
+  does not, and Haiku did not open it unasked.
+- **Repeat the read on your session's own model** (start the helper again without `model`) when the
+  report is missing something you asked for, or contradicts the board.
 - **Take a reference board from the committed snapshot** (`<snapshot>/boards/<Board>.dc.html`) when the
   snapshot holds it, instead of reading the canvas. Read the canvas only for a board it does not hold.
 - **Never load a canvas's whole page.** Read the named files you need (the Artifact tool's `read` with
@@ -89,7 +94,11 @@ with no refresh after it is unfinished work, whatever the ticket.
 - **Ask before publishing a main board** unless the owner asked for that edit. A board on your
   ticket's prototype page needs no asking (`design-change`).
 - **Read back after you publish**, into the folder you refresh from, so the snapshot is what the
-  canvas now holds, not your local copy. Note the version the read reports.
+  canvas now holds, not your local copy. Read back a published board only when it is mapped to a
+  story (its map file names one). For a board mapped to none, or with no map entry, the snapshot
+  keeps no copy: read back only the canvas index (`project/canvas.json`), and the tokens if they
+  changed (the refresh also needs the tokens file in the folder, so read it if the folder lacks it).
+  Take the version from the publish or from that read.
 - **Refresh only the boards you changed** (the project's partial refresh, with `--tokens` when the
   tokens changed). A read of the canvas holds every board at its latest version, including boards
   other open pull requests published but have not merged; a partial refresh leaves every other
