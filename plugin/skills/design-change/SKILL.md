@@ -37,6 +37,8 @@ changes to it start there.
    drawn there from the library's components and tokens. When a design system is installed on the
    canvas, mount its components (`<x-import component-from-global-scope="…">`) rather than copying
    their markup, so the board follows the system.
+   A board you read only for reference goes through a helper agent, from the committed snapshot when it
+   holds it, and never as a whole canvas page (`canvas-sync`, "Reading a board").
 3. **Draw every variant the change needs**: dark and light where the project has both, and a
    phone view of each. Where there is a real choice, show each option beside the other and say
    what each costs.

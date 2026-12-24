@@ -8,7 +8,7 @@ keeps what is particular to it in one short file and one config file.
 | Skill | What it covers |
 | --- | --- |
 | `design-change` | A design is worked out on a prototype page named after the ticket, folded into the canvas on the owner's go-ahead, and only then built |
-| `canvas-sync` | Who owns what, publishing and refreshing in the same change, refreshing only the boards you changed, snapshot conflicts, a board and its story that disagree |
+| `canvas-sync` | Who owns what, publishing and refreshing in the same change, refreshing only the boards you changed, reading a board, snapshot conflicts, a board and its story that disagree |
 | `flow-pages` | One canvas page per user flow, and where a new board goes |
 | `ux-picture` | The board-beside-story picture a UX bug or fix carries, and getting it onto the ticket |
 | `design-audit` | The audit of the canvas against Storybook: one issue per page with a picture, for the real differences nobody has raised, and no code changed |
