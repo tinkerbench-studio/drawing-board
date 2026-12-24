@@ -2,7 +2,7 @@
 import { posix } from 'node:path'
 import { Marked, type Token, type Tokens } from 'marked'
 
-import { FILE_PAGES, LEFT_OUT, README_PAGES } from './pages.ts'
+import { FILE_PAGES, README_PAGES } from './pages.ts'
 
 export const REPOSITORY = 'https://github.com/tinkerbench-studio/drawing-board'
 
@@ -33,7 +33,7 @@ export const sections = (markdown: string): Map<string, string> => {
 /** The markdown of each README page. Refuses a heading no page lists, and a listed one the README lacks. */
 export const readmePages = (readme: string): Map<string, string> => {
   const found = sections(readme)
-  const listed = new Set([...README_PAGES.flatMap(page => page.sections), ...LEFT_OUT, ''])
+  const listed = new Set([...README_PAGES.flatMap(page => page.sections), ''])
   const unlisted = [...found.keys()].filter(heading => !listed.has(heading))
   if (unlisted.length > 0) throw new Error(`Add to site/pages.ts these README headings: ${unlisted.join(', ')}`)
   return new Map(

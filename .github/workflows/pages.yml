@@ -41,9 +41,11 @@ jobs:
         with:
           path: dist-site
 
-  # Runs only when the build succeeded, so a failed build deploys nothing.
+  # Runs only when the build succeeded, so a failed build deploys nothing. And only for main: a run by hand can name
+  # another branch.
   deploy:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

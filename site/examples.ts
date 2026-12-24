@@ -1,7 +1,7 @@
 // The examples: each is a command of the built CLI, run on a copy of the sample project in site/example, and the page
 // shows what it printed and the pictures it made. A command that exits another way fails the build.
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 
@@ -18,8 +18,6 @@ type Example = {
   /** The exit code it must end with. */
   exit?: number
   env?: Record<string, string>
-  /** A file the command wrote, shown below what it printed. */
-  report?: string
   pictures?: readonly Picture[]
   /** Run before the command, in the project folder. */
   before?: (project: string) => void
@@ -43,7 +41,7 @@ export const EXAMPLES: readonly Example[] = [
     exit: 1,
   },
   { id: 'status', title: 'See what a refresh would change', about: 'The same draft against the snapshot.', args: ['status', '--from', 'draft'] },
-  { id: 'compare', title: 'Compare wording', about: 'Each board beside its story. The built Loans screen has drifted from its design.', args: ['compare'], report: 'reports/design-canvas/compare.md' },
+  { id: 'compare', title: 'Compare wording', about: 'Each board beside its story. The built Loans screen has drifted from its design.', args: ['compare'] },
   {
     id: 'annotate',
     title: 'The picture a UX change carries',
@@ -66,8 +64,8 @@ export const EXAMPLES: readonly Example[] = [
 ]
 
 /** Runs the built CLI in the project and gives what it printed, stdout then stderr. */
-function run(project: string, args: readonly string[], env: Record<string, string> = {}, exit = 0): string {
-  const result = spawnSync(process.execPath, [join(ROOT, 'dist/cli.js'), ...args], { cwd: project, encoding: 'utf8', env: { ...process.env, ...env } })
+export function run(project: string, args: readonly string[], env: Record<string, string> = {}, exit = 0): string {
+  const result = spawnSync(process.execPath, [join(ROOT, 'dist/cli.js'), ...args], { cwd: project, encoding: 'utf8', timeout: 60_000, env: { ...process.env, ...env } })
   const printed = `${result.stdout}${result.stderr}`
   if (result.status !== exit) throw new Error(`drawing-board ${args.join(' ')} exited ${result.status}, not ${exit}:\n${printed}`)
   return printed.replaceAll(`${project}/`, '')
@@ -82,7 +80,6 @@ export const examplesContent = (out: string): string => {
     const parts = EXAMPLES.map(example => {
       example.before?.(project)
       const printed = run(project, example.args, example.env, example.exit)
-      const report = example.report === undefined ? '' : `<details><summary>${escaped(basename(example.report))}</summary><pre tabindex="0"><code>${escaped(readFileSync(join(project, example.report), 'utf8'))}</code></pre></details>`
       const pictures = (example.pictures ?? []).map(({ file, alt }) => {
         const name = basename(file)
         copyFileSync(join(project, file), join(out, 'examples', name))
@@ -93,7 +90,7 @@ export const examplesContent = (out: string): string => {
 <p>${escaped(example.about)}</p>
 <pre tabindex="0"><code>$ drawing-board ${escaped(example.args.join(' '))}
 ${escaped(printed)}</code></pre>
-${report}${pictures.join('')}
+${pictures.join('')}
 </section>`
     })
     return `<h1>Examples</h1>

@@ -473,7 +473,7 @@ preferred name; an existing `.drawing-board` needs no change. An unknown setting
 | `hooks` | `<snapshot>/drawing-board.{ts,tsx,mts,mjs,js}` | The project's hook module |
 | `compare` | None (both off) | What `drawing-board compare` adds to the set difference: `{ "order": true, "closestState": true }`, below |
 | `checks` | None (all off) | The optional generic checks `drawing-board check` runs, below |
-| `chromium` | None | A Chromium executable, or a list tried in order, for the browser commands; tried after `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and before playwright-core's own browser and the known places ("Which Chromium", above) |
+| `chromium` | None | A Chromium executable, or a list tried in order, for the browser commands; tried after `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and before playwright-core's own browser and the known places ("Which Chromium", under the commands) |
 
 ### The `compare` setting: order and closest state
 
@@ -680,6 +680,7 @@ and moves it to Done when a full release is published; a prerelease moves none.
 The documentation and examples site is built from this README, the skills in `plugin/skills/` and `docs/`, with the output of commands run on the
 sample project in `site/example/`. `npm run site:build` writes it to `dist-site/`; it needs a Chromium ("Which Chromium", above). A full release
 deploys it (`release.yml` calls `pages.yml`), and `gh workflow run pages.yml` deploys it from `main` by hand. CI builds it on every pull request.
+If the deploy fails after a release, re-run the failed job or deploy by hand: the release is already out, so do not run it again.
 A new `##` or `###` heading here needs its page in `site/pages.ts`, or the build fails.
 
 ## The commands a project provides
