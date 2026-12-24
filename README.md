@@ -69,11 +69,48 @@ with no settings at all. A project that differs says only how, in a `drawing-boa
 | `drawing-board index` | Rewrites `story-index.json` from the map files, no canvas needed |
 | `drawing-board report` | Boards with no story, and stories no board points at |
 | `drawing-board status --from <folder>` | A folder read from the canvas against the snapshot, before a refresh: boards on the canvas with no meta file, meta files of boards no longer there, boards on another page, copies changed on the canvas, the files the canvas holds (counted as below), the design systems installed against the record and the `designSystems` setting, and each `data-sample` key a copy in the folder uses more than once (what `sampleKeyProblems` finds, whatever `checks.repeatedSampleKeys` says). Writes nothing; exits 0. Refuses a folder with no `project/canvas.json` |
+| `drawing-board prototype --from <folder> --ticket <KEY> --boards A.dc.html,B.dc.html [--source <folder>]` | Adds the ticket's page and a `<Board>.<KEY>.dc.html` per board to a canvas's page index on disk ("Editing the page index", below) |
+| `drawing-board fold-in --from <folder> --ticket <KEY> --page <id> --boards A.dc.html,B.dc.html [--source <folder>]` | Puts the agreed boards on their flow's page in the main canvas's page index on disk (below) |
+| `drawing-board clean-up --from <folder> --ticket <KEY> [--page <id>]` | Removes the ticket's page, copies and notes from a canvas's page index on disk, and nobody else's (below) |
 | `drawing-board find <words…>` | The boards whose name (its CamelCase words too), title, page, page flow and keywords (`pages.json`), story, tags, reason for no story, components or sample keys hold any of the words, whatever the case. Most words matched first, then by canvas and file: the canvas, page, board and story. Searches every snapshot |
 
 `snapshot`, `check`, `index`, `report`, `status` and `find` take `--canvas <id>` to work on one canvas
 of several (below). Without it, `check` and `find` read every canvas that has a snapshot, and the others
 the main canvas.
+
+### Editing the page index: `prototype`, `fold-in` and `clean-up`
+
+The three steps of a design change that edit a canvas's page index, `project/canvas.json` (the
+`design-change` skill). Each works on a folder read from the canvas (its `project/canvas.json`, and the
+board files named below) and writes only to that folder. **None publishes or deletes anything on a
+canvas**: each prints the files to publish and to delete, a line each (`publish project/…`,
+`delete project/…`), never their contents, and you publish them with the Artifact tool.
+
+- **`prototype`** adds the ticket's page (its id the ticket key; `--name` for its title) and, for each
+  board, `<Board>.<KEY>.dc.html`. A copy already in the folder, or already listed in the index, is kept as it is. A new one that is not in the folder is copied from
+  `--source`, a read of the canvas that holds the board (the folder itself when left out), and takes that
+  board's size. A new screen has no such board: draw `<Board>.<KEY>.dc.html` into the folder and pass
+  `--size <width>x<height>`. `--page <id>` uses one shared page in place of a page per ticket.
+- **`fold-in`** is run on the main canvas's folder. Each board named takes the text and size of the
+  ticket's copy in `--source` (the read of the prototypes canvas; the folder itself when left out), under
+  its own name, on `--page`. A board already there keeps its place unless it would then cover another; one
+  new to the canvas goes under what the page holds. `--name` adds a page the index lacks. It refuses a
+  prototype page, and a copy that imports another copy by its `.<KEY>` name. `--canvas <id>` folds into
+  a canvas other than main.
+- **`clean-up`** removes the ticket's page, every board on it, its `.<KEY>.dc.html` copies and the notes on
+  that page. With `--page <id>`, the shared page, which stays, it also removes the notes there that name the
+  ticket or one of its copies and no other ticket. Every other entry of the index keeps its bytes. After a
+  fold-in on the same canvas, run it on the same folder.
+
+Each checks its result first and, when it refuses, names the cause, writes nothing and exits 1: a board
+file that is missing (or, for `clean-up`, a board that stays and imports one being removed), a name clash
+(a board already on another page or, for `fold-in`, another canvas's; names that differ only in case; a
+page title already used; another ticket's copy on this ticket's page), or more than `limits.files` files
+(512). The files are counted as `status` counts them, from the index and the folder, so a folder that holds
+only part of the canvas gives a lower bound. In the same way, `clean-up` looks for an import of a removed
+board only in the board files the folder holds: one it was not given is not checked.
+
+A flag a command does not take is refused, the `--flag=value` form too.
 
 The browser commands need `playwright-core` (an optional peer dependency: `npm install --save-dev
 playwright-core`) and a Chromium, found as "Which Chromium" (below) says. `drawing-board browser`

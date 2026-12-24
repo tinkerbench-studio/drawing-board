@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // drawing-board <snapshot|check|index|report|status|find> [--config <file>] [--canvas <id>]: the committed snapshot of a design canvas.
+// drawing-board <prototype|fold-in|clean-up> …: edits to a read canvas's page index, on disk only.
 // drawing-board <story-shot|compare-pictures> …: pictures for a UX change, with no config.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { cleanUpPlan, foldInPlan, planLines, prototypePlan, type IndexPlan, type ReadFolder } from './canvas-index.ts'
 import { forgetComparison, markUnchanged, recordComparisons, type Compared } from './compared.ts'
 import { canvasOption, CONFIG_FILE, LEGACY_CONFIG_FILE, loadConfig, snapshotConfigs, type Config } from './config.ts'
 import { findBoards } from './find.ts'
@@ -14,7 +16,7 @@ import { loadHooks } from './hooks.ts'
 import { boardNameProblems, canvasFiles, checkProblems, checkWarnings, project, readFiles, storyTitles } from './project.ts'
 import { SnapshotError } from './sample.ts'
 import { DS_ASSUMPTION, unreadBound } from './check.ts'
-import { ARTIFACT_RECORD, boardsOf, buildSnapshot, countCanvasFiles, designSystemsOf, metaPath, notCopiedNotes, recordOf, refreshedNames, screensOf, snapshotOptions, STORY_INDEX, storyIndexOf, unrecordedBoards } from './snapshot.ts'
+import { ARTIFACT_RECORD, boardList, boardsOf, buildSnapshot, countCanvasFiles, designSystemsOf, metaPath, notCopiedNotes, recordOf, refreshedNames, screensOf, snapshotOptions, STORY_INDEX, storyIndexOf, unrecordedBoards } from './snapshot.ts'
 import { canvasStatus } from './status.ts'
 
 const flag = (argv: readonly string[], name: string) => {
@@ -108,6 +110,73 @@ const status = (config: Config, argv: readonly string[]) => {
   if (found.assumption !== undefined) console.log(found.assumption)
 }
 
+/** The value of a flag a command cannot do without. */
+const needed = (argv: readonly string[], name: string, usage: string): string => {
+  const value = flag(argv, name)
+  if (value === undefined || value.startsWith('--')) throw new SnapshotError(`Usage: drawing-board ${usage}`)
+  return value
+}
+
+/** A flag that may be left out, but not left without its value. */
+const optional = (argv: readonly string[], name: string, usage: string) => (argv.includes(`--${name}`) ? needed(argv, name, usage) : undefined)
+
+/** A folder read from a canvas; only its regular files, so a link in it is never followed. */
+const readFolder = (from: string): ReadFolder => ({ paths: readFiles(from), read: path => readFileSync(join(from, 'project', path), 'utf8') })
+
+const INDEX_USAGE = {
+  prototype: 'prototype --from <folder> --ticket <KEY> --boards A.dc.html,B.dc.html [--source <folder>] [--page <id>] [--name <title>] [--size <width>x<height>]',
+  'fold-in': 'fold-in --from <folder> --ticket <KEY> --page <id> --boards A.dc.html,B.dc.html [--source <folder>] [--name <title>] [--canvas <id>]',
+  'clean-up': 'clean-up --from <folder> --ticket <KEY> [--page <id>]',
+}
+
+/** Refuses a flag the command does not take, `--page=x` and a misspelt one included: left unread, it would change what is edited. */
+const knownFlags = (argv: readonly string[], usage: string) => {
+  const unknown = argv.find(a => a.startsWith('--') && a !== '--config' && !usage.includes(`${a} `))
+  if (unknown !== undefined) throw new SnapshotError(`${unknown} is not a flag here. Usage: drawing-board ${usage}`)
+}
+
+const sizeOf = (size: string) => {
+  const found = /^([1-9]\d*)x([1-9]\d*)$/.exec(size)
+  if (found === null) throw new SnapshotError(`--size is <width>x<height>, such as 1280x800, not "${size}".`)
+  return { w: Number(found[1]), h: Number(found[2]) }
+}
+
+/** The plan of one of the index commands, from its flags. */
+const planFor = (command: keyof typeof INDEX_USAGE, load: () => Config, argv: readonly string[]): { from: string; plan: IndexPlan } => {
+  const usage = INDEX_USAGE[command]
+  knownFlags(argv, usage)
+  const config = load()
+  const from = needed(argv, 'from', usage)
+  const common = { from, folder: readFolder(from), ticket: needed(argv, 'ticket', usage), tokens: config.tokens, limit: config.limits.files, prototype: config.prototypePages }
+  const page = optional(argv, 'page', usage)
+  if (command === 'clean-up') return { from, plan: cleanUpPlan({ ...common, ...(page === undefined ? {} : { page }) }) }
+  const sourceFrom = optional(argv, 'source', usage)
+  const name = optional(argv, 'name', usage)
+  const given = {
+    ...common,
+    boards: boardList(needed(argv, 'boards', usage)),
+    ...(sourceFrom === undefined ? {} : { source: { from: sourceFrom, folder: readFolder(sourceFrom) } }),
+    ...(name === undefined ? {} : { name }),
+  }
+  if (given.boards.length === 0) throw new SnapshotError('--boards names no board.')
+  if (command === 'fold-in') {
+    if (page === undefined) throw new SnapshotError(`Usage: drawing-board ${usage}`)
+    const elsewhere = Object.fromEntries(snapshotConfigs(config).filter(c => c.canvas.id !== config.canvas.id).map(c => [c.canvas.id, project(c).metas().map(m => m.file)]))
+    return { from, plan: foldInPlan({ ...given, page, elsewhere }) }
+  }
+  const size = optional(argv, 'size', usage)
+  return { from, plan: prototypePlan({ ...given, ...(page === undefined ? {} : { page }), ...(size === undefined ? {} : { size: sizeOf(size) }) }) }
+}
+
+/** Plans, then writes the folder (a refusal comes first, so it writes nothing) and prints what to publish and delete. */
+const editCanvasIndex = (command: keyof typeof INDEX_USAGE, config: () => Config, argv: readonly string[]) => {
+  const { from, plan } = planFor(command, config, argv)
+  // Removed first, so a write never follows a link out of the folder.
+  for (const path of [...Object.keys(plan.write), ...plan.delete]) rmSync(join(from, 'project', path), { force: true })
+  for (const [path, text] of Object.entries(plan.write)) writeFileSync(join(from, 'project', path), text)
+  console.log(planLines(plan).join('\n'))
+}
+
 /** The flags of `find` that take a value. */
 const VALUE_FLAGS = new Set(['--canvas', '--config'])
 
@@ -185,6 +254,9 @@ const USAGE = `Usage: drawing-board <snapshot|check|index|report> [--config <fil
        drawing-board required-pictures [--base <ref>]   (changed paths from stdin, one per line, or git diff --name-only <ref>...HEAD)
        drawing-board status --from <folder> [--canvas <id>]
        drawing-board find <words…> [--canvas <id>]
+       drawing-board ${INDEX_USAGE.prototype}
+       drawing-board ${INDEX_USAGE['fold-in']}
+       drawing-board ${INDEX_USAGE['clean-up']}
        drawing-board annotate [--board <Board>.dc.html] [--storybook <dir>] [--story-id <id>] [--width N] [--theme light|dark] [--out <dir>]
        (board-shot is the same command under its earlier name)
        drawing-board layout [--board <Board>.dc.html] [--storybook <dir>] [--story-id <id>] [--width N] [--tolerance N] [--attr <attribute>] [--origin <selector>] [--out <dir>]
@@ -244,6 +316,8 @@ const main = async (argv: readonly string[]) => {
   if (command === 'status') return status(config(), argv)
   if (command === 'required-pictures') return await requiredPicturesCommand(config(), argv)
   if (command === 'find') return find(rest)
+  // Only fold-in works on a canvas of the config: the others are run on the prototypes canvas, which has no snapshot.
+  if (command === 'prototype' || command === 'fold-in' || command === 'clean-up') return editCanvasIndex(command, () => (command === 'fold-in' ? config() : loadConfig(flag(argv, 'config'))), rest)
   if (command === 'index') return storyIndex(config())
   if (command === 'report') return report(config())
   console.error(USAGE)

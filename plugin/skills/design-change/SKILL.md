@@ -10,6 +10,12 @@ so a design change starts on the canvas and reaches the code last. `canvas-sync`
 of publishing and refreshing; this skill is the order to work in. Read `.claude/drawing-board.md`
 first for the project's canvases, pages and ticket key.
 
+Do not write a script to edit a canvas's page index (`project/canvas.json`): the steps below name the
+`drawing-board` command for each edit. A command works on a folder read from the canvas, writes only
+there, and prints the files to publish and delete; you publish them with the Artifact tool. When it
+refuses, it has written nothing: fix the cause it names. A project whose pinned `drawing-board` lacks
+these commands edits the index by hand, in the same order.
+
 ## Before you publish: the free files
 
 A canvas holds at most 512 files of its own, and a publish over that is refused with a 422. A design
@@ -29,7 +35,8 @@ changes to it start there.
    `prototypes` canvas, the page goes there; otherwise on the main canvas, as before. Prototype pages
    and the prototypes canvas are never snapshotted. A project whose snapshot cannot yet skip per-ticket pages says so in
    `.claude/drawing-board.md` and names the one page to use instead; follow that, and prefix each
-   copy with the ticket key so two tickets' copies stay apart.
+   copy with the ticket key so two tickets' copies stay apart. Step 2's command adds the page; pass the
+   one page to use as `--page <id>`.
 2. **Copy, do not move.** Copy each board you will change onto it as a new file
    named `<Board>.<KEY>.dc.html` (for example `Settings.TCK-45.dc.html`), the whole screen so the
    change is seen in context. A copy is needed because a `<dc-import>` reaches only its own canvas,
@@ -40,6 +47,12 @@ changes to it start there.
    A board you read only for reference goes through a helper agent, from the committed snapshot when it
    holds it, and never as a whole canvas page (`canvas-sync`, "Reading a board"). The canvas files you
    work from, and what to do before you publish them, are there too ("Canvas files you work from").
+   **Command:** read the index (`project/canvas.json`) of the canvas the page goes on into a folder, and
+   the index and the boards to copy of the main canvas into another, then run
+   `drawing-board prototype --from <folder> --source <main folder> --ticket <KEY> --boards A.dc.html,B.dc.html`
+   (leave out `--source` when the page goes on the main canvas itself). It copies the boards and adds
+   them to the page. For a new screen, draw `<Board>.<KEY>.dc.html` into the folder first and pass
+   `--size <width>x<height>`.
 3. **Draw every variant the change needs**: dark and light where the project has both, and a
    phone view of each. Where there is a real choice, show each option beside the other and say
    what each costs.
@@ -61,6 +74,12 @@ changes to it start there.
    notes that pointed to them; another ticket's stay as they are. Map each new board to its story, or say it is not
    built yet. Record the folded boards and the canvas version on the ticket. A design-only ticket
    still refreshes the snapshot in its own pull request; it does not leave that to the build.
+   **Commands:** read the main canvas's index and the boards to be replaced into one folder, and the
+   prototypes canvas's index and copies into another. Run
+   `drawing-board fold-in --from <main folder> --source <prototypes folder> --ticket <KEY> --page <flow page> --boards A.dc.html,B.dc.html`,
+   then `drawing-board clean-up --from <prototypes folder> --ticket <KEY>`. With no `prototypes` canvas,
+   both run on the one folder, and `--source` is left out. Add `--page <id>` to `clean-up` when the
+   project uses one shared prototype page, which it keeps.
 9. **Then the code.** Build the agreed board as a component or page in Storybook from the library's
    components and tokens, then put the app behind it.
 
