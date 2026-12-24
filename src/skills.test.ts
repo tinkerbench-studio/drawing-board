@@ -30,7 +30,18 @@ describe('reading a board', () => {
     expect(section('Every publish ends with a refresh')).toContain('Read each board you will change from the canvas, not from your checkout, in the same session.')
   })
 
-  it('is pointed to from design-change', () => {
+  it('runs the helper on Haiku and says how to ask for it', () => {
+    expect(rules).toContain("**Run that helper on Haiku:** start it with the Agent tool's `model` set to `haiku`.")
+    expect(rules).toContain('Where the board links a stylesheet, name that file in the request')
+  })
+
+  it("repeats the read on the session's own model when the report falls short", () => {
+    expect(rules).toContain("**Repeat the read on your session's own model** (start the helper again without `model`)")
+    expect(rules).toContain('when the report is missing something you asked for, or contradicts the board')
+  })
+
+  it('is pointed to from design-change, which does not restate the model rule', () => {
     expect(skill('design-change')).toContain('`canvas-sync`, "Reading a board"')
+    expect(skill('design-change')).not.toMatch(/haiku|session's own model/i)
   })
 })
