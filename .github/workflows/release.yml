@@ -144,6 +144,8 @@ jobs:
     permissions:
       contents: write
       packages: write
+    outputs:
+      version: ${{ steps.package.outputs.version }}
     steps:
       - name: Refuse a run that is not on main
         env:
@@ -244,3 +246,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.package.outputs.version }}
         run: gh release create "v$VERSION" --target "$(git rev-parse HEAD)" --title "v$VERSION" --generate-notes --latest --prerelease=false
+
+  # The site shows the release just cut. Called from here because a release made with GITHUB_TOKEN starts no workflow.
+  pages:
+    needs: dispatch
+    uses: ./.github/workflows/pages.yml
+    with:
+      ref: v${{ needs.dispatch.outputs.version }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

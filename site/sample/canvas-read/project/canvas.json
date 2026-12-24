@@ -1,0 +1,8 @@
+{
+  "pages": [{ "id": "booking", "name": "Booking" }],
+  "boards": {
+    "Account.dc.html": { "title": "Account", "page": "booking", "w": 640, "h": 420 },
+    "Bookings.dc.html": { "title": "Bookings", "page": "booking", "w": 640, "h": 420 },
+    "Colours.dc.html": { "title": "Colours", "page": "booking", "w": 640, "h": 200 }
+  }
+}
