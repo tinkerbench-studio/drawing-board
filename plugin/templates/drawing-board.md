@@ -46,6 +46,7 @@ pinned script, the commands below are
 | Full refresh | `npx drawing-board snapshot --from <folder> --version <version>` | Catching up, or resolving a conflict |
 | Check | `npx drawing-board check` | The package's checks on every snapshot and the project's `checks()`, then the files in use and any warnings. Also run by CI as: `<job>` |
 | What changed on the canvas | `npx drawing-board status --from <folder>` | Before a refresh; writes nothing. Gives the files the canvas holds now |
+| Lint boards before publishing | `npx drawing-board lint --from <folder> --boards A.dc.html` | Writes nothing; the project's own rules are `lint` in the config |
 | Find a board | `npx drawing-board find <words…>` | By name, page, flow, keywords, story and tags |
 | Rebuild the story index | `npx drawing-board index` | After editing a map file's `story`, or merging one |
 | Boards with no story, stories with no board | `npx drawing-board report` | |

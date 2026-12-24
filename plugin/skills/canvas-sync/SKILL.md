@@ -118,6 +118,10 @@ with no refresh after it is unfinished work, whatever the ticket.
   the last refresh recorded. Fewer free than your change adds: stop, set the ticket to need a person,
   say how many files are free and how many the change needs, and do not publish. Do not delete
   boards to make room.
+- **Lint before you publish.** Run `drawing-board lint --from <folder> --boards <the boards you will publish>` on the
+  copy you publish from, and fix what it reports. It reads boards mapped `none` too, which have no committed copy and
+  no other check. Read its `warning: ` lines: on a board with no committed copy, raw colours and sizes are only listed.
+  Its rules are in the drawing-board README ("Linting boards"); a project's own are `lint` in its config.
 - **Read before you publish.** Read each board you will change from the canvas, not from your
   checkout, in the same session. A helper saving it to disk is that read ("Reading a board", which
   also has the check to make just before the publish). Publish only the boards you changed. Never
@@ -169,6 +173,7 @@ else it adds to the commands.
 | Check | `drawing-board check` | Every snapshot's checks, the files in use, then warnings |
 | Rebuild the story index | `drawing-board index` | After editing or merging a map file's `story` |
 | Boards with no story, stories with no board | `drawing-board report` | |
+| Lint the boards | `drawing-board lint --from <folder> [--boards …]` | Before a publish; writes nothing |
 | Find a board | `drawing-board find <words…>` | By name, page, flow, keywords, story and tags |
 
 ## A change starting in the code
@@ -227,7 +232,7 @@ else it adds to the commands.
 
 ## Before you push
 
-- The check passes, and a second refresh changes nothing.
+- `drawing-board lint` passed on the boards you published, and the check passes and a second refresh changes nothing.
 - The pull request names the boards it touches or draws, whether the canvas was edited and at
   which version, and every disagreement left standing with its issue.
 - A UX change carries its picture (`ux-picture`) and goes to the project's design reviewer.

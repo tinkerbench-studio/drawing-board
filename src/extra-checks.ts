@@ -8,7 +8,7 @@ import type { BoardMap } from './snapshot.ts'
 type Node = { nodeName: string; tagName?: string; attrs?: { name: string; value: string }[]; childNodes?: Node[] }
 
 const elementsOf = (node: Node): Node[] => (node.childNodes ?? []).flatMap(child => [child, ...elementsOf(child)]).filter(child => child.tagName !== undefined)
-const attr = (node: Node, name: string) => node.attrs?.find(a => a.name === name)?.value
+export const attr = (node: Node, name: string) => node.attrs?.find(a => a.name === name)?.value
 
 // ---- repeatedSampleKeys: a data-sample key marks one value, so a key used twice is refused by the snapshot; this finds it first.
 
@@ -48,15 +48,18 @@ const compound = (text: string): ((node: Node) => boolean) => {
   return node => tests.every(test => test(node))
 }
 
-/** How many elements of a board's markup a selector names (compound selectors, a space for "inside"). It throws on a selector it cannot read, so the browser, which runs the same selector, reads it the same way. */
-export const selectorMatches = (source: string, selector: string): number => {
+/** The elements under `root` a selector names (compound selectors, a space for "inside"). It throws on a selector it cannot read, so the browser, which runs the same selector, reads it the same way. */
+export const selectFrom = (root: Node, selector: string): Node[] => {
   const steps = selector.trim().split(/\s+/).map(compound)
   const found = (scope: Node[], at: number): Node[] => {
     const hits = scope.filter(steps[at]!)
     return at === steps.length - 1 ? hits : hits.flatMap(hit => found(elementsOf(hit), at + 1))
   }
-  return new Set(found(elementsOf(parse(source) as unknown as Node), 0)).size
+  return [...new Set(found(elementsOf(root), 0))]
 }
+
+/** How many elements of a board's markup a selector names, as {@link selectFrom} reads it. */
+export const selectorMatches = (source: string, selector: string): number => selectFrom(parse(source) as unknown as Node, selector).length
 
 /** What is wrong with the `outline` entries of a board map: one on a board with no story, a shape other than `{ "board": [selectors], "story": [selectors] }`, an unreadable selector, or a board selector that names nothing in the board's copy. */
 export const outlineProblems = (map: BoardMap, boardHtml: (file: string) => string | undefined): string[] =>

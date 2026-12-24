@@ -21,6 +21,19 @@ describe('reading back after a publish', () => {
   })
 })
 
+describe('linting before a publish', () => {
+  it('has canvas-sync say to run the lint before publishing', () => {
+    expect(section('Every publish ends with a refresh')).toContain('**Lint before you publish.** Run `drawing-board lint --from <folder>')
+  })
+
+  it('has the README document the command, its rules and its config', () => {
+    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+    expect(readme).toContain('| `drawing-board lint --from <folder> [--boards A.dc.html,B.dc.html] [--strict]` |')
+    for (const rule of ['`unlabelled-field`', '`clickable-div`', '`email`', '`raw-value`', '`size`, `masked`, `content`']) expect(readme).toContain(`| ${rule} |`)
+    expect(readme).toContain('"maskAttribute": "data-personal"')
+  })
+})
+
 describe('reading a board', () => {
   const rules = section('Reading a board')
 
