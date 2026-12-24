@@ -20,7 +20,7 @@ export const README_PAGES: readonly ReadmePage[] = [
     sections: ['The conventions, and `drawing-board.config.json`', 'The `compare` setting: order and closest state', 'Optional checks: the `checks` setting', 'Hooks: what only the project can supply'],
   },
   { slug: 'samples', name: 'Samples in stories', sections: ['Reading the samples in stories: `/samples` and `/samples/esbuild`'] },
-  { slug: 'releasing', name: 'Releasing', sections: ['Releasing'] },
+  { slug: 'releasing', name: 'Releasing and the site', sections: ['Releasing', 'The site'] },
 ]
 
 /** README sections the site leaves out: the footer of every page says the licence. */
