@@ -21,8 +21,8 @@ const placed = (node: Node, ancestors: Node[] = []): Placed[] =>
   [...(node.childNodes ?? []), ...(node.content?.childNodes ?? [])].flatMap(child => (child.tagName === undefined ? [] : [{ node: child, ancestors }, ...placed(child, [...ancestors, child])]))
 
 const UNDRAWN = new Set(['style', 'script', 'title'])
-/** Elements whose text runs on from their neighbours', so a word split across them stays one word. */
-const INLINE = new Set(['a', 'abbr', 'b', 'code', 'em', 'i', 'mark', 'small', 'span', 'strong', 'sub', 'sup', 'u'])
+/** Elements a browser starts on a line of their own. Every other one (`<time>`, `<wbr>`, a custom element) runs on from its neighbours, so a word split across it stays one word. */
+const BLOCK = new Set('address article aside blockquote body br caption dd details dialog div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hr html legend li main menu nav ol optgroup option p pre search section summary table tbody td tfoot th thead tr ul'.split(' '))
 const childrenOf = (node: Node): Node[] => [...(node.childNodes ?? []), ...(node.content?.childNodes ?? [])]
 const collapsed = (text: string) => text.replace(/\s+/g, ' ').trim()
 /** An element's drawn text, whitespace collapsed: never a style's, a script's or the document title's. */
@@ -31,7 +31,7 @@ const drawnText = (node: Node): string => {
     if (at.nodeName === '#text') return at.value ?? ''
     if (UNDRAWN.has(at.tagName ?? '')) return ' '
     const text = childrenOf(at).map(read).join('')
-    return at.tagName === undefined || INLINE.has(at.tagName) ? text : ` ${text} `
+    return BLOCK.has(at.tagName ?? '') ? ` ${text} ` : text
   }
   return collapsed(read(node))
 }

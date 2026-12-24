@@ -72,6 +72,10 @@ describe('content', () => {
     expect(ruled('content', '<p>Trip</p><p><b>i</b>d</p>', { content: ['Trip  id'] })).toEqual([])
     expect(ruled('content', '<p>Trip</p><p>id</p>', { content: ['Tripid'] })).toHaveLength(1)
   })
+  it('reads text through any inline element, and apart at a line break', () => {
+    const source = '<p>Sent on <time>Monday</time>.</p><p>01<wbr>ab<sc-if><del>2c</del></sc-if></p>one<br>two'
+    expect(ruled('content', source, { content: ['Sent on Monday.', { selector: 'p', matches: '^01ab2c$' }, 'one two'] })).toEqual([])
+  })
   it('reports text that is not drawn, text that does not match and a selector that names nothing', () => {
     expect(ruled('content', '<style>/* Trip id */</style><p aria-label="Trip id"></p>', rules)).toEqual(['the text "Trip id" is not on the board.', '".sent dd" names no element.'])
     expect(ruled('content', '<dl class="sent"><dt>Trip id</dt><dd>gone</dd></dl>', rules)).toEqual(['no ".sent dd" has text matching /^01[0-9a-z]{4}$/.'])
