@@ -193,6 +193,16 @@ export const buildSnapshot = (input: { canvas: unknown; tokensText: string; vers
   return { files, metas: all, boards: indexOf(all), samples: samplesOf(all), components: componentsOf(all) }
 }
 
+/** The board files of a `--boards` list, once each. */
+export const boardList = (named: string): string[] => [
+  ...new Set(
+    named
+      .split(',')
+      .map(n => n.trim())
+      .filter(n => n !== ''),
+  ),
+]
+
 /** The options of `snapshot` from its argv: the folder read and its version, and, for a partial refresh, the named boards (once each) and whether to write the tokens. A `--boards` with no list (or written `--boards=...`) is refused, so it cannot fall through to a full refresh. */
 export const snapshotOptions = (argv: readonly string[]): { from: string; version: string; only?: string[]; tokens: boolean } => {
   const flag = (name: string) => {
@@ -205,17 +215,7 @@ export const snapshotOptions = (argv: readonly string[]): { from: string; versio
   const asked = argv.some(a => a === '--boards' || a.startsWith('--boards='))
   const named = flag('boards')
   if (asked && (named === undefined || named.startsWith('--'))) throw new SnapshotError('--boards names no board: list the board files after it, as --boards A.dc.html,B.dc.html.')
-  const only =
-    named === undefined
-      ? undefined
-      : [
-          ...new Set(
-            named
-              .split(',')
-              .map(n => n.trim())
-              .filter(n => n !== ''),
-          ),
-        ]
+  const only = named === undefined ? undefined : boardList(named)
   if (only?.length === 0) throw new SnapshotError('--boards names no board.')
   const tokens = argv.includes('--tokens')
   if (only === undefined && tokens) throw new SnapshotError('--tokens goes with --boards; a full refresh writes the tokens anyway.')

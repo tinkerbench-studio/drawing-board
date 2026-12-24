@@ -34,3 +34,20 @@ describe('reading a board', () => {
     expect(skill('design-change')).toContain('`canvas-sync`, "Reading a board"')
   })
 })
+
+describe('editing the page index', () => {
+  const change = skill('design-change')
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+
+  it('names the command at each step of design-change that edits it', () => {
+    const step = (n: number) => change.slice(change.indexOf(` ${n}. **`), change.indexOf(` ${n + 1}. **`))
+    expect(step(2)).toContain('`drawing-board prototype --from <folder> --source <main folder> --ticket <KEY> --boards')
+    expect(step(8)).toContain('`drawing-board fold-in --from <main folder> --source <prototypes folder> --ticket <KEY> --page <flow page> --boards')
+    expect(step(8)).toContain('`drawing-board clean-up --from <prototypes folder> --ticket <KEY>`')
+  })
+
+  it('describes each command in the README', () => {
+    for (const command of ['prototype', 'fold-in', 'clean-up']) expect(readme).toContain(`| \`drawing-board ${command} --from <folder> --ticket <KEY>`)
+    expect(readme).toContain('None publishes or deletes anything on a')
+  })
+})
