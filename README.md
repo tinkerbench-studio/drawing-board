@@ -5,6 +5,8 @@ artifact) and builds them in Storybook: a Claude Code plugin with the process, a
 `@tinkerbench-studio/drawing-board`, with the snapshot commands the process relies on. Each project
 keeps what is particular to it in one short file and one config file.
 
+[Documentation and examples](https://tinkerbench-studio.github.io/drawing-board/).
+
 | Skill | What it covers |
 | --- | --- |
 | `design-change` | A design is worked out on a prototype page named after the ticket, folded into the canvas on the owner's go-ahead, and only then built |
@@ -672,6 +674,13 @@ The plugin marketplace pins this repository by the full release's tag. A publish
 (`Ticket to pin in the marketplace`). The marketplace must list this repository under `automations.accepts`, or the ticket is refused
 (tinkerbench-studio/marketplace#TCK-12). The `releases` section of the same file names `release.yml`, so Tick-it holds each merged ticket in Deployment
 and moves it to Done when a full release is published; a prerelease moves none.
+
+### The site
+
+The documentation and examples site is built from this README, the skills in `plugin/skills/` and `docs/`, with the output of commands run on the
+sample project in `site/example/`. `npm run site:build` writes it to `dist-site/`; it needs a Chromium ("Which Chromium", above). A full release
+deploys it (`release.yml` calls `pages.yml`), and `gh workflow run pages.yml` deploys it from `main` by hand. CI builds it on every pull request.
+A new `##` or `###` heading here needs its page in `site/pages.ts`, or the build fails.
 
 ## The commands a project provides
 

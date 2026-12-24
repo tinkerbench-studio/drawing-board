@@ -23,4 +23,7 @@ jobs:
       - run: npm test
         env:
           PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
-      - run: npm run build
+      # The documentation site, so a pull request that would break it fails here.
+      - run: npm run site:build
+        env:
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome

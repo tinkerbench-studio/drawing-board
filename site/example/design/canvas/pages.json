@@ -1,0 +1,18 @@
+{
+  "loans": {
+    "flow": "Borrow and renew books",
+    "prefixes": [
+      "Loan"
+    ],
+    "keywords": [
+      "due date"
+    ]
+  },
+  "account": {
+    "flow": "Sign in and manage a library card",
+    "prefixes": [
+      "SignIn",
+      "Reminders"
+    ]
+  }
+}
