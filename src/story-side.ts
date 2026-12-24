@@ -9,7 +9,7 @@ import { BoardShotError } from './board-shot.ts'
 import type { Config } from './config.ts'
 import type { Hooks } from './hooks.ts'
 import { serve } from './pictures-run.ts'
-import { storyUrl } from './pictures.ts'
+import { STORY_READY, storyUrl } from './pictures.ts'
 import { project } from './project.ts'
 
 export type IndexEntry = { id: string; title: string; name: string; type?: string }
@@ -40,9 +40,6 @@ export const storybookEntries = (storybook: string): IndexEntry[] => {
 export type StorySide = { url: string; ready: string; title: string; name: string; id: string; hooked: boolean; close: () => void }
 
 export type StorySideOptions = { storybook?: string; storyId?: string; theme?: string }
-
-/** What a story of a built Storybook is waited on for: something drawn in its root. */
-export const STORY_READY = '#storybook-root > *, #root > *'
 
 /** The page the project's `storyPage()` hook draws for a mapped board, served; undefined with no hook, or one that returns none. */
 export const openHookedStory = async (config: Config, hooks: Hooks, board: string): Promise<StorySide | undefined> => {

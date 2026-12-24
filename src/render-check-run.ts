@@ -8,10 +8,10 @@ import { join, resolve } from 'node:path'
 import type { Config } from './config.ts'
 import { loadHooks } from './hooks.ts'
 import { launch, launchOptions, serve } from './pictures-run.ts'
-import { storyUrl } from './pictures.ts'
+import { STORY_READY, storyUrl } from './pictures.ts'
 import { project } from './project.ts'
 import { DESKTOP_WIDTH, MIN_TARGET, oneLine, PHONE_WIDTH, renderReport, RenderCheckError, type RenderFinding, type Render, type RenderCheckOptions } from './render-check.ts'
-import { openHookedStory, pickStory, STORY_READY, storybookEntries, type IndexEntry, type StorySide } from './story-side.ts'
+import { openHookedStory, pickStory, storybookEntries, type IndexEntry, type StorySide } from './story-side.ts'
 
 /** The axe-core rules run: contrast, and every rule that asks a control for a name. */
 export const AXE_RULES = ['color-contrast', 'label', 'button-name', 'input-button-name', 'input-image-alt', 'link-name', 'select-name', 'summary-name', 'area-alt', 'aria-command-name', 'aria-input-field-name', 'aria-toggle-field-name', 'aria-tab-name', 'aria-treeitem-name']
@@ -114,8 +114,9 @@ const inTime = async <T>(work: Promise<T>, timeout: number): Promise<T> => {
 /** One render: the page at `width`, measured; or why it could not be. */
 const render = async (browser: Browser, target: Target, width: number, axe: string, timeout: number): Promise<Render> => {
   const { subject } = target
-  const page = await browser.newPage({ viewport: { width, height: 800 } })
+  let page: Awaited<ReturnType<Browser['newPage']>> | undefined
   try {
+    page = await browser.newPage({ viewport: { width, height: 800 } })
     const errors: string[] = []
     const origin = new URL(target.url).origin
     page.on('pageerror', error => errors.push(`a script error: ${error.message}`))
@@ -139,7 +140,8 @@ const render = async (browser: Browser, target: Target, width: number, axe: stri
   } catch (error) {
     return { subject, width, reason: oneLine((error as Error).message.split('\nCall log:')[0]!, 300) }
   } finally {
-    await page.close()
+    // A browser that has gone cannot close its page either; what was measured before it went is kept.
+    await page?.close().catch(() => {})
   }
 }
 

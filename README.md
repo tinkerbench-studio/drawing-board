@@ -196,7 +196,8 @@ prints the one they would start and why:
 
 Each named board's committed copy, and each of its stories, is drawn at a desktop width (1280 px, or `--width`) and at
 390 px. Its stories are every story with the title the board's map entry names, in each of the `themes` setting (or the
-one `--theme` asks for), or the page the `storyPage()` hook draws. A line is printed for each finding, naming the board
+one `--theme` asks for), or the page the `storyPage()` hook draws. A `page` the map entry names that the build does not
+have is listed as not checked, and the title's other stories are still drawn. A line is printed for each finding, naming the board
 or `story <id>`, the width and the element, and a total:
 
 ```

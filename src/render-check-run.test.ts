@@ -6,10 +6,28 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { parseConfig } from './config.ts'
 import { renderCheck } from './render-check-run.ts'
+
+/** How many pages the browser still gives before it is gone, as after a crash. */
+const pages = vi.hoisted(() => ({ left: Infinity }))
+vi.mock('./pictures-run.ts', async original => {
+  const real = await original<typeof import('./pictures-run.ts')>()
+  const launch: typeof real.launch = async options => {
+    const browser = await real.launch(options)
+    const open = browser.newPage.bind(browser)
+    browser.newPage = async (...args) => {
+      if (pages.left-- <= 0) throw new Error('the browser has been closed')
+      const page = await open(...args)
+      if (pages.left === 0) page.close = async () => Promise.reject(new Error('the browser has been closed'))
+      return page
+    }
+    return browser
+  }
+  return { ...real, launch }
+})
 
 const write = (dir: string, path: string, text: string) => {
   mkdirSync(join(dir, path, '..'), { recursive: true })
@@ -74,6 +92,56 @@ describe.skipIf(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH === undefined)('
     expect(lines(report, 'Names.dc.html at 390px: unlabelled control: div')).toHaveLength(2)
     expect(report).toContain('Names.dc.html at 390px: target under 44px: button "Short" is 100×20')
     expect(report).toContain('Names.dc.html at 390px: target under 44px: button "s" is 16×10')
+  })
+
+  it('asks for a name by each of the other axe-core rules', { timeout: 90000 }, async () => {
+    const tall = 'style="display:inline-block;width:60px;height:60px"'
+    const dot = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs='
+    const unnamed = `<main><input id="input-button" type="button" ${tall}><input id="input-image" type="image" src="${dot}" ${tall}><details><summary id="summary" ${tall}></summary></details><img alt="Map" src="${dot}" usemap="#m" ${tall}><map name="m"><area id="area" href="#a" shape="rect" coords="0,0,60,60"></map><div id="command" role="link" tabindex="0" ${tall}></div><div id="field" role="textbox" tabindex="0" ${tall}></div><div id="toggle" role="switch" aria-checked="false" tabindex="0" ${tall}></div><div role="listbox" aria-label="List"><div id="option" role="option" tabindex="0" ${tall}></div></div></main>`
+    const { dir, config } = project()
+    board(dir, 'Rules', page(unnamed), { none: 'a part' })
+    const { report } = await renderCheck(config, { boards: ['Rules.dc.html'] })
+    for (const element of ['input#input-button', 'input#input-image', 'summary#summary', 'area#area', 'div#command', 'div#field', 'div#toggle', 'div#option'])
+      expect(report).toContain(`Rules.dc.html at 390px: unlabelled control: ${element} (`)
+  })
+
+  it('names the element it could not measure, and reports no sideways scroll where the page hides or clips it', { timeout: 90000 }, async () => {
+    const wide = '<div style="width:900px;height:10px;background:#ccc">w</div>'
+    const over = '<p id="over" style="background-image:linear-gradient(#fff,#000)">Over a picture</p>'
+    const { dir, config } = project()
+    board(dir, 'Over', page(over), { none: 'a part' })
+    board(dir, 'Hidden', page(`<style>body{overflow-x:hidden}</style>${wide}`), { none: 'a part' })
+    board(dir, 'Clipped', page(`<style>html{overflow-x:clip}</style>${wide}`), { none: 'a part' })
+    const { report, passed } = await renderCheck(config, { boards: ['Over.dc.html', 'Hidden.dc.html', 'Clipped.dc.html'] })
+    expect(report).toContain('Over.dc.html at 390px: not measured: contrast of p#over "Over a picture" (bgGradient)')
+    expect(report).not.toContain('sideways scroll')
+    expect(passed).toBe(true)
+  })
+
+  it('reports a page export the build does not have as not checked, and still draws the title’s stories', { timeout: 90000 }, async () => {
+    const { dir, config } = project({ 'Pages/Good': CLEAN })
+    board(dir, 'Good', page(CLEAN), { story: 'Pages/Good', page: 'Missing' })
+    const { report, passed } = await renderCheck(config, { boards: ['Good.dc.html'] })
+    expect(report).toContain('the story of Good.dc.html at 390px: not checked: No story titled "Pages/Good" with the export Missing')
+    expect(report).toContain('Checked 4 of 6 renders')
+    expect(passed).toBe(false)
+  })
+
+  it('keeps what it measured when the browser goes, and lists the rest as not checked', { timeout: 90000 }, async () => {
+    const { dir, config } = project()
+    board(dir, 'One', page(FAULTS), { none: 'a part' })
+    board(dir, 'Two', page(FAULTS), { none: 'a part' })
+    // Two pages are given: the first closes, the second cannot be closed, and there is no third.
+    pages.left = 2
+    try {
+      const { report, passed } = await renderCheck(config, { boards: ['One.dc.html', 'Two.dc.html'] })
+      expect(report).toContain('One.dc.html at 1280px: target under 44px: button "Go" is 20×20')
+      expect(report).toContain('One.dc.html at 390px: target under 44px: button "Go" is 20×20')
+      for (const width of [1280, 390]) expect(report).toContain(`Two.dc.html at ${width}px: not checked: the browser has been closed`)
+      expect(passed).toBe(false)
+    } finally {
+      pages.left = Infinity
+    }
   })
 
   it('passes a board and a story with nothing wrong: with a small box in a big label, a disabled button, a link in a sentence, a scrolling row, screen reader text and a closed details', { timeout: 90000 }, async () => {

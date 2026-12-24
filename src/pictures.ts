@@ -4,6 +4,9 @@
 /** A built Storybook's file types, for the server that serves it to the browser. */
 export const CONTENT_TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.map': 'application/json' }
 
+/** What a story of a built Storybook is waited on for: something drawn in its root. */
+export const STORY_READY = '#storybook-root > *, #root > *'
+
 /** The address of a story's own page (no Storybook chrome) on a server at `base`; a theme is passed as Storybook's `theme` global. */
 export const storyUrl = (base: string, id: string, theme?: string): string => {
   if (!/^[a-z0-9-]+$/.test(id)) throw new Error(`"${id}" is not a story id (lower case letters, digits and dashes: pages-ticket--ticket-pickup); use --list to see them`)
