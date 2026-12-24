@@ -67,9 +67,11 @@ for on every later one.
   own folder for that canvas in your scratchpad directory (`artifact-files/<artifact id>/`, which is
   also a `--from` folder). It reports only the saved paths and the version, never a file's text.
 - **Search and edit on disk, in a copy.** A later read overwrites the saved folder, so copy it to
-  `canvas/<canvas id>/` in your scratchpad directory, keeping the paths under it, and record the saved
-  files' checksums (`sha256sum`). Search the copy, open only the lines you need, edit it, and publish
-  from it (its folder is the publish's `root`).
+  `canvas/<canvas id>/` in your scratchpad directory, keeping the paths under it. Record the saved
+  files' checksums in a list beside the copy, `canvas/<canvas id>.sha256`, with paths relative to the
+  saved folder: run `sha256sum project/<file>… > <full path of the list>` inside the saved folder.
+  Search the copy, open only the lines you need, edit it, and publish from it (its folder is the
+  publish's `root`).
 - **Read the canvas by its link alone at most once a session**, and make that read yourself, not
   through a helper. It is needed because a publish is refused until the publishing session has read
   the canvas by its link, and a helper's read does not count: in a trial on a prototype page, a publish
@@ -79,11 +81,11 @@ for on every later one.
   because the canvas has a newer version asks for it again.
 - **Check a saved board is still the latest before you publish it.** After the link read, have the
   helper read again the files you will publish (same call, no `out_dir`) and report the version. The
-  same version you saved from: nothing has changed. A later one: run `sha256sum -c` on the recorded
-  checksums in the saved folder. A file that still matches is safe to publish from your copy. One that
+  same version you saved from: nothing has changed. A later one: inside the saved folder, which now
+  holds the new read, run `sha256sum -c <full path of the list>`. A file that still matches is safe to publish from your copy. One that
   differs was changed by someone else: make your change again on the newly saved file, never publish
-  the older copy. After your own publish, the files you sent are the latest: record their checksums
-  from your copy, and take the publish's version as the one you saved from.
+  the older copy. After your own publish, the files you sent are the latest: write their lines in the
+  list again from inside your copy, and take the publish's version as the one you saved from.
 
 ## Before you start canvas work: check you can publish
 
