@@ -7,6 +7,20 @@ const skill = (name: string) => readFileSync(new URL(`../plugin/skills/${name}/S
 /** The text of one `## ` section of canvas-sync. */
 const section = (title: string) => skill('canvas-sync').split(' ## ').find((part) => part.startsWith(`${title} `)) ?? ''
 
+describe('reading back after a publish', () => {
+  const rules = section('Every publish ends with a refresh')
+
+  it('reads a published board back only when it is mapped to a story', () => {
+    expect(rules).toContain('Read back a published board only when it is mapped to a story')
+  })
+
+  it('reads only the canvas index, and the tokens, for a board mapped to none, and takes the version from the publish or that read', () => {
+    expect(rules).toContain('For a board mapped to none, or with no map entry, the snapshot keeps no copy: read back only the canvas index (`project/canvas.json`), and the tokens if they changed')
+    expect(rules).toContain('read it if the folder lacks it')
+    expect(rules).toContain('Take the version from the publish or from that read.')
+  })
+})
+
 describe('reading a board', () => {
   const rules = section('Reading a board')
 

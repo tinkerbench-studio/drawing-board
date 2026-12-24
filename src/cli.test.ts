@@ -63,6 +63,26 @@ describe('drawing-board', () => {
     expect(run(dir, ['check']).status).toBe(0)
   })
 
+  it("writes the same files for a partial refresh of a board mapped to none whether or not the folder holds the board", () => {
+    const refresh = (withBoard: boolean) => {
+      const { dir, from } = fixture()
+      run(dir, ['snapshot', '--from', from, '--version', 'v1'])
+      const read = mkdtempSync(join(tmpdir(), 'drawing-board-read-back-'))
+      write(read, 'project/canvas.json', canvas(9))
+      write(read, 'project/tokens.json', readFileSync(join(from, 'project/tokens.json'), 'utf8'))
+      if (withBoard) write(read, 'project/C.dc.html', board('new'))
+      const partial = run(dir, ['snapshot', '--from', read, '--version', 'v2', '--boards', 'C.dc.html'])
+      expect(partial.status).toBe(0)
+      expect(partial.stderr).toContain('C.dc.html is mapped none (a spec), so its markup was not copied')
+      const root = join(dir, 'canvas')
+      const paths = (readdirSync(root, { recursive: true, withFileTypes: true }) as Dirent[]).filter(e => e.isFile()).map(e => join(e.parentPath, e.name))
+      return Object.fromEntries(paths.map(path => [path.slice(root.length + 1), readFileSync(path, 'utf8')]).sort())
+    }
+    const without = refresh(false)
+    expect(JSON.parse(without['boards/C.meta.json']!).w).toBe(9)
+    expect(without).toStrictEqual(refresh(true))
+  })
+
   it('fails the check on a hand-edited copy, a missing story or a stale index, and names each', () => {
     const { dir, from } = fixture()
     run(dir, ['snapshot', '--from', from, '--version', 'v1'])
