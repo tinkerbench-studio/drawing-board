@@ -331,6 +331,30 @@ describe('clean-up', () => {
     refuses(['clean-up', '--from', from, '--ticket', 'TCK-45'], /Missing board file: Settings\.TCK-46\.dc\.html imports NewScreen\.dc\.html/, [from])
   })
 
+  it('sees an import behind an attribute that holds a >, and none in a comment', () => {
+    const from = shared()
+    writeFileSync(join(from, 'project/Settings.TCK-46.dc.html'), '<dc-import hint="a > b" name="NewScreen"></dc-import>')
+    refuses(['clean-up', '--from', from, '--ticket', 'TCK-45'], /Settings\.TCK-46\.dc\.html imports NewScreen\.dc\.html/, [from])
+    const source = agreed()
+    writeFileSync(join(source, 'project/Settings.TCK-45.dc.html'), "<dc-import hint='a > b' name='Keys.TCK-45'></dc-import>")
+    const to = main()
+    refuses(foldIn(to, source, 'Settings.dc.html'), /imports Keys\.TCK-45,/, [to])
+    writeFileSync(join(from, 'project/Settings.TCK-46.dc.html'), '<!-- <dc-import name="NewScreen"> -->')
+    expect(run(from, ['clean-up', '--from', from, '--ticket', 'TCK-45']).stderr).toBe('')
+  })
+
+  it('takes a token such as col-4 for no ticket, in a note or a file name', () => {
+    const from = folder({
+      'canvas.json': json({
+        boards: { 'Grid.col-4.dc.html': { w: 1, h: 1, page: 'TCK-45' } },
+        pages: [{ id: 'TCK-45' }, { id: 'shared' }],
+        notes: { gap: { page: 'shared', text: 'TCK-45: gap is space-4, was step-2, utf-8' } },
+      }),
+    })
+    expect(run(from, ['clean-up', '--from', from, '--ticket', 'TCK-45', '--page', 'shared']).stderr).toBe('')
+    expect(index(from)).toEqual({ boards: {}, pages: [{ id: 'shared' }], notes: {} })
+  })
+
   it('takes a title for no import, and lets a removed board import another', () => {
     const from = shared()
     writeFileSync(join(from, 'project/Settings.TCK-46.dc.html'), '<div title="NewScreen" class="NewScreen">x</div>')

@@ -2,6 +2,7 @@
 // `project/canvas.json`, on a folder read from the canvas. Each plans the files to write and delete, checks the
 // result and refuses before anything is written. Nothing here publishes: the session does, with what it prints.
 // Pure; cli.ts reads and writes.
+import { TAG_BODY } from './extra-checks.ts'
 import { entries, indentOf, member, render, splice } from './json-splice.ts'
 import { SnapshotError } from './sample.ts'
 import { countCanvasFiles } from './snapshot.ts'
@@ -30,6 +31,7 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** `key` as a word of `text`: `TCK-4` is not in `TCK-45`. */
 const names = (text: string, key: string) => new RegExp(`(?<![A-Za-z0-9])${escape(key)}(?!\\d)`, 'i').test(text)
 const ticketsIn = (text: string) => [...text.matchAll(/(?<![A-Za-z0-9])[A-Za-z]{2,6}-\d+/g)].map(m => m[0].toUpperCase())
+const prefixOf = (key: string) => key.split('-')[0]!.toUpperCase()
 
 const checkTicket = (ticket: string) => {
   if (!TICKET_KEY.test(ticket)) throw new SnapshotError(`"${ticket}" is not a ticket key, such as TCK-45.`)
@@ -154,8 +156,11 @@ const checkResult = (input: { before: Index; after: string; folder: ReadFolder; 
   if (files > input.limit) throw new SnapshotError(`Too many files: the canvas would hold ${files}, over its limit of ${input.limit}.`)
 }
 
-/** Refuses a text that imports, by name, one of the boards `gone` matches: it would be left naming a file that is not there. */
-const importOf = (text: string, stem: string) => new RegExp(`<(?:dc|x)-import\\b[^>]*?["'](?:\\./)?${stem}(?:\\.dc\\.html)?["']`).exec(text)
+/** The boards a board's source imports, by name: what its `dc-import` and `x-import` tags point at, outside comments. */
+const importedBy = (source: string): string[] =>
+  [...source.replace(/<!--[\s\S]*?-->/g, '').matchAll(new RegExp(`<(?:dc|x)-import\\b(${TAG_BODY})>`, 'g'))].flatMap(tag =>
+    [...tag[1]!.matchAll(/(?<![\w-])(?:name|from|src)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map(a => (a[1] ?? a[2])!.replace(/^\.\//, '').replace(/\.dc\.html$/, '')),
+  )
 
 /** Where a board of this size goes on a page: under everything already on it. */
 const below = (boards: Record<string, Board>, page: string) => {
@@ -249,8 +254,8 @@ export const foldInPlan = (input: Common & { source?: { from: string; folder: Re
       if (other !== undefined) throw new SnapshotError(`Name clash: ${file} is already a board of the canvas "${other[0]}".`)
     } else if (listed.page !== undefined && listed.page !== input.ticket && isPrototype(index.pages, listed.page, input.prototype)) throw new SnapshotError(`Name clash: ${file} is on the prototype page "${listed.page}".`)
     const text = source.folder.read(from)
-    const imported = importOf(text, `[A-Za-z0-9_.-]*\\.${escape(input.ticket)}`)
-    if (imported !== null) throw new SnapshotError(`Missing board file: ${from} imports ${/["']([^"']*)["']$/.exec(imported[0])![1]}, a prototype copy that will not be there: import it under its own name.`)
+    const imported = importedBy(text).find(name => name.endsWith(`.${input.ticket}`))
+    if (imported !== undefined) throw new SnapshotError(`Missing board file: ${from} imports ${imported}, a prototype copy that will not be there: import it under its own name.`)
     if (!input.folder.paths.includes(file) || input.folder.read(file) !== text) {
       write[file] = text
       publish.push(file)
@@ -285,10 +290,13 @@ export const cleanUpPlan = (input: Common & { page?: string }): IndexPlan => {
   checkTicket(input.ticket)
   const index = readIndex(input.folder, input.from)
   const own = (file: string) => SUFFIX.exec(file)?.[1]
+  // A word such as `col-4` is shaped like a key: it is another ticket's only under the prefix of a ticket the canvas knows.
+  const prefixes = new Set([input.ticket, ...index.pages.flatMap(p => ticketsIn(`${p.id} ${String(p.name ?? '').split(/\s/)[0]}`))].map(prefixOf))
+  const anothers = (key: string) => key.toUpperCase() !== input.ticket.toUpperCase() && prefixes.has(prefixOf(key))
   const drop = new Set<string>()
   for (const [file, board] of Object.entries(index.boards)) {
     const ticket = own(file)
-    if (board.page === input.ticket && ticket !== undefined && ticket !== input.ticket) throw new SnapshotError(`Name clash: ${file} is ${ticket}'s copy but is on ${input.ticket}'s page: move it off first.`)
+    if (board.page === input.ticket && ticket !== undefined && anothers(ticket)) throw new SnapshotError(`Name clash: ${file} is ${ticket}'s copy but is on ${input.ticket}'s page: move it off first.`)
     if (ticket === input.ticket || board.page === input.ticket) drop.add(checkName(file))
   }
   const dropNotes = new Set(
@@ -297,15 +305,15 @@ export const cleanUpPlan = (input: Common & { page?: string }): IndexPlan => {
       if (input.page === undefined || note.page !== input.page) return []
       const text = typeof note.text === 'string' ? note.text : ''
       const named = names(text, input.ticket) || [...drop].some(f => text.includes(f.replace(/\.dc\.html$/, '')))
-      return named && ticketsIn(text).every(t => t === input.ticket.toUpperCase()) ? [id] : []
+      return named && !ticketsIn(text).some(anothers) ? [id] : []
     }),
   )
   const hasPage = index.pages.some(p => p.id === input.ticket)
   if (drop.size === 0 && dropNotes.size === 0 && !hasPage) throw new SnapshotError(`The index holds nothing of ${input.ticket}.`)
   for (const file of Object.keys(index.boards)) {
     if (drop.has(file) || !input.folder.paths.includes(file)) continue
-    const text = input.folder.read(file)
-    for (const gone of drop) if (importOf(text, escape(gone.replace(/\.dc\.html$/, ''))) !== null) throw new SnapshotError(`Missing board file: ${file} imports ${gone}, which would be removed.`)
+    const imported = new Set(importedBy(input.folder.read(file)))
+    for (const gone of drop) if (imported.has(gone.replace(/\.dc\.html$/, ''))) throw new SnapshotError(`Missing board file: ${file} imports ${gone}, which would be removed.`)
   }
   const after = editIndex(index, { dropBoards: drop, dropNotes, ...(hasPage ? { dropPage: input.ticket } : {}) })
   const deleted = [...drop].sort()
