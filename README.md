@@ -5,6 +5,8 @@ artifact) and builds them in Storybook: a Claude Code plugin with the process, a
 `@tinkerbench-studio/drawing-board`, with the snapshot commands the process relies on. Each project
 keeps what is particular to it in one short file and one config file.
 
+[Documentation and examples](https://tinkerbench-studio.github.io/drawing-board/).
+
 | Skill | What it covers |
 | --- | --- |
 | `design-change` | A design is worked out on a prototype page named after the ticket, folded into the canvas on the owner's go-ahead, and only then built |
@@ -471,7 +473,7 @@ preferred name; an existing `.drawing-board` needs no change. An unknown setting
 | `hooks` | `<snapshot>/drawing-board.{ts,tsx,mts,mjs,js}` | The project's hook module |
 | `compare` | None (both off) | What `drawing-board compare` adds to the set difference: `{ "order": true, "closestState": true }`, below |
 | `checks` | None (all off) | The optional generic checks `drawing-board check` runs, below |
-| `chromium` | None | A Chromium executable, or a list tried in order, for the browser commands; tried after `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and before playwright-core's own browser and the known places ("Which Chromium", above) |
+| `chromium` | None | A Chromium executable, or a list tried in order, for the browser commands; tried after `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and before playwright-core's own browser and the known places ("Which Chromium", under the commands) |
 
 ### The `compare` setting: order and closest state
 
@@ -672,6 +674,14 @@ The plugin marketplace pins this repository by the full release's tag. A publish
 (`Ticket to pin in the marketplace`). The marketplace must list this repository under `automations.accepts`, or the ticket is refused
 (tinkerbench-studio/marketplace#TCK-12). The `releases` section of the same file names `release.yml`, so Tick-it holds each merged ticket in Deployment
 and moves it to Done when a full release is published; a prerelease moves none.
+
+### The site
+
+The documentation and examples site is built from this README, the skills in `plugin/skills/` and `docs/`, with the output of commands run on the
+sample project in `site/example/`. `npm run site:build` writes it to `dist-site/`; it needs a Chromium ("Which Chromium", above). A full release
+deploys it (`release.yml` calls `pages.yml`), and `gh workflow run pages.yml` deploys it from `main` by hand. CI builds it on every pull request.
+If the deploy fails after a release, re-run the failed job or deploy by hand: the release is already out, so do not run it again.
+A new `##` or `###` heading here needs its page in `site/pages.ts`, or the build fails.
 
 ## The commands a project provides
 

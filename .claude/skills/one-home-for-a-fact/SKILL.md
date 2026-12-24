@@ -14,6 +14,7 @@ This is drawing-board's overlay on the shared skill `ways-of-working:one-home-fo
 | A plugin skill and its description | The front matter and body of `plugin/skills/<name>/SKILL.md` | Nothing. The README's table of skills and the `description` in `plugin/.claude-plugin/plugin.json` are held by nothing |
 | The version of the package and the plugin | `version` in `package.json`; `version` in `plugin/.claude-plugin/plugin.json` is its copy | The `version` job of `.github/workflows/release.yml` holds that a pull request changes neither; its `dispatch` job raises the first and writes it into the second. `src/release-workflow.test.ts` holds that workflow, and the main words of the README's "Releasing" |
 | The ways-of-working release this repository takes | The `ref` in `.claude/settings.json` | `src/one-home-for-a-fact.test.ts` holds that it is a release tag and that `CLAUDE.md` states no release number |
+| What the documentation site says | This README, `plugin/skills/` and `docs/`; `site/` renders them and holds no copy of their facts, and its examples are what the built commands print | The `npm run site:build` step of `.github/workflows/ci.yml`, and `site/build.test.ts` |
 
 A fact that is not in this table gets its row in the change that first needs one.
 
