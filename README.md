@@ -144,9 +144,10 @@ Checked 4 of 4 renders: 4 findings.
 ```
 
 - **Sideways scroll**: the page is wider than the window. The element named is the one reaching furthest right. A board
-  drawn for a wide screen will scroll at 390 px.
+  drawn for a wide screen will scroll at 390 px. A page whose `html` or `body` hides or clips horizontal overflow
+  does not scroll, so what it cuts off is not reported.
 - **Targets**: links, buttons, form controls, `summary`, `[onclick]` and the matching ARIA roles that are under 44 px
-  wide or high. A control's `<label>` counts as part of it. Disabled controls, links inside a line of text and things
+  wide or high, open shadow roots included. A control's `<label>` counts as part of it. Disabled controls, links inside a line of text and things
   1 px or smaller (text for screen readers) are left out.
 - **Contrast and labels** are [axe-core](https://github.com/dequelabs/axe-core)'s rules, at the version this package
   pins. What axe-core cannot decide (text over an image, say) is listed as `not measured` and does not fail the command.

@@ -18,7 +18,7 @@ const write = (dir: string, path: string, text: string) => {
 
 const page = (body: string) => `<!doctype html><html lang="en"><head><title>t</title></head><body style="margin:0;background:#fff;color:#000">${body}</body></html>`
 const big = 'style="width:60px;height:60px"'
-const CLEAN = `<main><h1>Trips</h1><button ${big}>Save</button><label style="display:block;height:50px">Name <input style="height:48px;width:100px"></label><p>Read the <a href="#a">small print</a> first.</p><label style="display:block;width:200px;height:50px"><input type="checkbox"> Keep me</label><button disabled style="width:10px;height:10px">x</button><div style="overflow-x:auto;width:100px"><div style="width:900px">A long row</div></div></main>`
+const CLEAN = `<main><h1>Trips</h1><button ${big}>Save</button><label style="display:block;height:50px">Name <input style="height:48px;width:100px"></label><p>Read the <a href="#a">small print</a> first.</p><label style="display:block;width:200px;height:50px"><input type="checkbox"> Keep me</label><button disabled style="width:10px;height:10px">x</button><div style="overflow-x:auto;width:100px"><div style="width:900px">A long row</div></div><button style="position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden">Skip</button><details><summary style="height:50px">More</summary><button style="width:10px;height:10px">y</button></details></main>`
 const FAULTS = '<main><div class="wide" style="width:900px;height:10px;background:#ccc">w</div><button style="width:20px;height:20px">Go</button><p class="faint" style="color:#ccc">Faint words</p><input id="q" style="width:100px;height:50px"><div style="overflow-x:auto;width:100px"><div style="width:2000px">A long row</div></div></main>'
 
 /** A board, its map entry and the story that shows it (none when `story` is null). */
@@ -38,6 +38,8 @@ const project = (stories: Record<string, string | null> = {}, settings: object =
   write(dir, 'storybook-static/iframe.html', page(`<div id="storybook-root"></div><script>const q = new URLSearchParams(location.search); const body = ${JSON.stringify(bodies)}[q.get('id')]; if (body) document.getElementById('storybook-root').innerHTML = body; if (q.get('globals') === 'theme:dark') document.getElementById('storybook-root').insertAdjacentHTML('beforeend', '<button style="width:10px;height:10px">d</button>')</script>`))
   return { dir, config: parseConfig(JSON.stringify(settings), dir) }
 }
+
+const command = (cwd: string, args: string[]) => spawnSync(process.execPath, ['--experimental-strip-types', fileURLToPath(new URL('./cli.ts', import.meta.url)), 'render-check', ...args], { cwd, encoding: 'utf8' })
 
 const lines = (report: string, start: string) => report.split('\n').filter(l => l.startsWith(start))
 
@@ -60,7 +62,21 @@ describe.skipIf(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH === undefined)('
     expect(report).toContain('Checked 4 of 4 renders: 14 findings, 8 not measured.')
   })
 
-  it('passes a board and a story with nothing wrong: with a small box in a big label, a disabled button, a link in a sentence and a scrolling row', { timeout: 90000 }, async () => {
+  it('asks every kind of control for a name, finds short targets and looks inside shadow roots', { timeout: 90000 }, async () => {
+    const tall = 'style="display:inline-block;width:60px;height:60px"'
+    const unnamed = `<main><button ${tall}></button><a href="#a" ${tall}></a><select ${tall}></select><div role="tab" tabindex="0" ${tall}></div><div role="treeitem" tabindex="0" ${tall}></div><button style="width:100px;height:20px">Short</button><div id="host"></div></main><script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<button style="width:10px;height:10px">s</button>'</script>`
+    const { dir, config } = project()
+    board(dir, 'Names', page(unnamed), { none: 'a part' })
+    write(dir, 'design/canvas/boards/Names.dc.html', page(unnamed))
+    const { report } = await renderCheck(config, { boards: ['Names.dc.html'] })
+    for (const element of ['button', 'a', 'select', 'div']) expect(report).toContain(`Names.dc.html at 390px: unlabelled control: ${element} (`)
+    // The tab and the tree item, each by its own rule.
+    expect(lines(report, 'Names.dc.html at 390px: unlabelled control: div')).toHaveLength(2)
+    expect(report).toContain('Names.dc.html at 390px: target under 44px: button "Short" is 100×20')
+    expect(report).toContain('Names.dc.html at 390px: target under 44px: button "s" is 16×10')
+  })
+
+  it('passes a board and a story with nothing wrong: with a small box in a big label, a disabled button, a link in a sentence, a scrolling row, screen reader text and a closed details', { timeout: 90000 }, async () => {
     const { dir, config } = project({ 'Pages/Good': CLEAN })
     board(dir, 'Good', page(CLEAN))
     expect(await renderCheck(config, { boards: ['Good.dc.html'] })).toEqual({ report: 'Checked 4 of 4 renders: nothing found.', passed: true })
@@ -109,6 +125,42 @@ describe.skipIf(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH === undefined)('
     expect(lines(report, 'Throws.dc.html').every(l => l.includes('not checked'))).toBe(true)
   })
 
+  it('reports a page that cannot be loaded, a missing stylesheet, a bad story id and a page that stops answering as not checked', { timeout: 90000 }, async () => {
+    const { dir, config } = project({ 'Pages/Style': CLEAN, 'Pages/Id': CLEAN })
+    board(dir, 'Style', page(`${CLEAN}<link rel="stylesheet" href="./missing.css">`))
+    board(dir, 'Id', page(CLEAN))
+    board(dir, 'Stuck', page(`${CLEAN}<script>Object.defineProperty(document, 'fonts', { value: { ready: new Promise(() => {}) } })</script>`), { none: 'a part' })
+    // A page that keeps axe-core from running: the measuring never answers.
+    board(dir, 'Deaf', page(`${CLEAN}<script>Object.defineProperty(window, 'axe', { value: { run: () => new Promise(() => {}) } })</script>`), { none: 'a part' })
+    // A folder under a board's name is listed as a copy and cannot be loaded.
+    board(dir, 'Folder', null, { none: 'a part' })
+    mkdirSync(join(dir, 'design/canvas/boards/Folder.dc.html'))
+    write(dir, 'storybook-static/index.json', JSON.stringify({ entries: { a: { id: 'pages-id--bad_id', title: 'Pages/Id', name: 'Default', type: 'story' }, d: { id: 'pages-id--docs', title: 'Pages/Id', name: 'Docs', type: 'docs' }, b: { id: 'pages-style--default', title: 'Pages/Style', name: 'Default', type: 'story' } } }))
+    const { report, passed } = await renderCheck(config, { boards: ['Style.dc.html', 'Id.dc.html', 'Stuck.dc.html', 'Deaf.dc.html', 'Folder.dc.html'], timeout: 3000 })
+    expect(passed).toBe(false)
+    expect(report).toContain('Style.dc.html at 390px: not checked: HTTP 404 for /missing.css')
+    expect(report).toContain('story pages-id--bad_id at 390px: not checked: "pages-id--bad_id" is not a story id')
+    expect(report).toContain('Stuck.dc.html at 390px: not checked: the page did not answer in 3 s')
+    expect(report).toContain('Deaf.dc.html at 390px: not checked: the page did not answer in 3 s')
+    expect(report).toContain('Folder.dc.html at 390px: not checked: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE')
+    expect(report).not.toContain('--docs')
+    expect(report).not.toContain('Call log')
+  })
+
+  it('prints the report and exits 1 for a fault or a render not checked, 0 for none, from the command line', { timeout: 90000 }, () => {
+    const { dir } = project({ 'Pages/Good': CLEAN, 'Pages/Bad': FAULTS })
+    board(dir, 'Good', page(CLEAN))
+    board(dir, 'Bad', page(FAULTS))
+    board(dir, 'NoCopy', null, { none: 'not built' })
+    const faulty = command(dir, ['--boards', 'Bad.dc.html'])
+    expect(faulty.status).toBe(1)
+    expect(faulty.stdout).toContain('story pages-bad--default at 390px: target under 44px: button "Go" is 20×20')
+    const unchecked = command(dir, ['--boards', 'NoCopy.dc.html'])
+    expect([unchecked.status, unchecked.stdout.includes('NoCopy.dc.html at 390px: not checked: no copy')]).toEqual([1, true])
+    const clean = command(dir, ['--boards', 'Good.dc.html'])
+    expect([clean.status, clean.stdout]).toEqual([0, 'Checked 4 of 4 renders: nothing found.\n'])
+  })
+
   it('reports a story Storybook shows an error for as not checked', { timeout: 90000 }, async () => {
     const { dir, config } = project({ 'Pages/Err': CLEAN })
     board(dir, 'Err', page(CLEAN))
@@ -150,12 +202,10 @@ describe('what render-check refuses', () => {
   it('exits 1 with the reason from the command line', () => {
     const { dir } = project()
     board(dir, 'Good', page(CLEAN))
-    const cli = fileURLToPath(new URL('./cli.ts', import.meta.url))
-    const run = (args: string[]) => spawnSync(process.execPath, ['--experimental-strip-types', cli, 'render-check', ...args], { cwd: dir, encoding: 'utf8' })
-    const unknown = run(['--boards', 'Nope.dc.html'])
+    const unknown = command(dir, ['--boards', 'Nope.dc.html'])
     expect([unknown.status, unknown.stdout]).toEqual([1, ''])
     expect(unknown.stderr).toMatch(/No board "Nope\.dc\.html"/)
-    const none = run([])
+    const none = command(dir, [])
     expect(none.status).toBe(1)
     expect(none.stderr).toMatch(/Name the boards to check/)
   })

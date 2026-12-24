@@ -14,7 +14,7 @@ import { DESKTOP_WIDTH, MIN_TARGET, oneLine, PHONE_WIDTH, renderReport, RenderCh
 import { openHookedStory, pickStory, STORY_READY, storybookEntries, type IndexEntry, type StorySide } from './story-side.ts'
 
 /** The axe-core rules run: contrast, and every rule that asks a control for a name. */
-export const AXE_RULES = ['color-contrast', 'label', 'button-name', 'input-button-name', 'input-image-alt', 'link-name', 'select-name', 'summary-name', 'area-alt', 'aria-command-name', 'aria-input-field-name', 'aria-toggle-field-name']
+export const AXE_RULES = ['color-contrast', 'label', 'button-name', 'input-button-name', 'input-image-alt', 'link-name', 'select-name', 'summary-name', 'area-alt', 'aria-command-name', 'aria-input-field-name', 'aria-toggle-field-name', 'aria-tab-name', 'aria-treeitem-name']
 
 type Browser = Awaited<ReturnType<typeof launch>>
 
@@ -34,8 +34,12 @@ const measure = async ({ min, rules }: { min: number; rules: string[] }): Promis
   const shown = (el: Element) => {
     const r = el.getBoundingClientRect()
     // 1px or less is how text is hidden from sight but kept for screen readers; nobody can aim at it.
-    return r.width > 1 && r.height > 1 && r.right + window.scrollX > 0 && r.bottom + window.scrollY > 0 && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && el.closest('details:not([open]) > :not(summary), dialog:not([open])') === null
+    return r.width > 1 && r.height > 1 && r.right + window.scrollX > 0 && r.bottom + window.scrollY > 0 && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
   }
+  // Every element of the body, those inside open shadow roots too.
+  const within = (scope: ParentNode): Element[] => [...scope.querySelectorAll('*')].flatMap(el => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])])
+  const elements = within(document.body)
+  const above = (el: Element) => el.parentElement ?? (el.getRootNode() as Partial<ShadowRoot>).host ?? null
   const findings: Finding[] = []
 
   const root = document.documentElement
@@ -43,21 +47,21 @@ const measure = async ({ min, rules }: { min: number; rules: string[] }): Promis
   if (!stopped && root.scrollWidth > root.clientWidth + 1) {
     let widest: Element | undefined
     let right = root.clientWidth + 1
-    for (const el of document.body.querySelectorAll('*')) {
+    for (const el of elements) {
       if (!shown(el)) continue
       let clipped = false
-      for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) if (getComputedStyle(up).overflowX !== 'visible') clipped = true
+      for (let up = above(el); up && up !== document.body; up = above(up)) if (getComputedStyle(up).overflowX !== 'visible') clipped = true
       const edge = el.getBoundingClientRect().right + window.scrollX
       if (!clipped && edge > right) [widest, right] = [el, edge]
     }
     findings.push({ kind: 'scroll', detail: `the page is ${root.scrollWidth}px wide; widest: ${widest ? describe(widest) : 'the page itself'}` })
   }
 
-  const controls = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [onclick], ' + ['button', 'link', 'checkbox', 'radio', 'switch', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'combobox', 'slider', 'textbox'].map(role => `[role=${role}]`).join(', ')
-  for (const el of document.body.querySelectorAll(controls)) {
-    if (el.matches(':disabled, [aria-disabled=true]')) continue
+  const controls = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [onclick], ' + ['button', 'link', 'checkbox', 'radio', 'switch', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'treeitem', 'combobox', 'slider', 'textbox'].map(role => `[role=${role}]`).join(', ')
+  for (const el of elements) {
+    if (!el.matches(controls) || el.matches(':disabled, [aria-disabled=true]')) continue
     // A link in a line of text is as tall as the line, and is not held to the size (WCAG 2.5.5's inline exception).
-    if (el.matches('a, [role=link]') && getComputedStyle(el).display === 'inline' && [...(el.parentElement?.childNodes ?? [])].some(n => n.nodeType === Node.TEXT_NODE && n.textContent!.trim() !== '')) continue
+    if (el.matches('a, [role=link]') && getComputedStyle(el).display === 'inline' && [...(el.parentNode?.childNodes ?? [])].some(n => n.nodeType === Node.TEXT_NODE && n.textContent!.trim() !== '')) continue
     // A control's label is part of its target.
     const boxes = [el, ...((el as HTMLInputElement).labels ?? [])].filter(shown).map(part => part.getBoundingClientRect())
     if (boxes.length === 0 || boxes.some(r => r.width >= min - 0.5 && r.height >= min - 0.5)) continue
@@ -87,13 +91,25 @@ const measure = async ({ min, rules }: { min: number; rules: string[] }): Promis
 }
 
 /** Runs in the browser: whether anything is to be seen on the page. */
-const drawn = () =>
-  [...document.body.querySelectorAll('*')].some(el => {
+const drawn = () => {
+  const within = (scope: ParentNode): Element[] => [...scope.querySelectorAll('*')].flatMap(el => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])])
+  return within(document.body).some(el => {
     const r = el.getBoundingClientRect()
     const content = el.matches('img, svg, canvas, video, input, select, textarea, button') || [...el.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.textContent!.trim() !== '')
     const styled = getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)' || getComputedStyle(el).borderStyle !== 'none'
     return (content || styled) && r.width > 0 && r.height > 0 && el.checkVisibility({ checkVisibilityCSS: true })
   })
+}
+
+/** `work`, or a failure after `timeout`: a page whose script never lets go would otherwise hang the command. */
+const inTime = async <T>(work: Promise<T>, timeout: number): Promise<T> => {
+  let timer: NodeJS.Timeout | undefined
+  try {
+    return await Promise.race([work, new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new Error(`the page did not answer in ${timeout / 1000} s`)), timeout)))])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** One render: the page at `width`, measured; or why it could not be. */
 const render = async (browser: Browser, target: Target, width: number, axe: string, timeout: number): Promise<Render> => {
@@ -106,8 +122,7 @@ const render = async (browser: Browser, target: Target, width: number, axe: stri
     page.on('response', response => {
       if (response.status() >= 400 && response.url().startsWith(origin) && ['script', 'stylesheet'].includes(response.request().resourceType())) errors.push(`HTTP ${response.status()} for ${new URL(response.url()).pathname}`)
     })
-    const response = await page.goto(target.url, { waitUntil: 'networkidle', timeout })
-    if (!response?.ok()) throw new Error(`the page answered HTTP ${response?.status()}`)
+    await page.goto(target.url, { waitUntil: 'networkidle', timeout })
     if (target.story) {
       await page.waitForSelector(`${target.ready}, .sb-errordisplay:visible`, { timeout }).catch(() => {
         throw new Error(errors[0] ?? `nothing was drawn in ${timeout / 1000} s`)
@@ -117,12 +132,12 @@ const render = async (browser: Browser, target: Target, width: number, axe: stri
     await page.waitForFunction(drawn, undefined, { timeout }).catch(() => {
       throw new Error(errors[0] ?? `nothing was drawn in ${timeout / 1000} s`)
     })
-    await page.evaluate(() => document.fonts.ready)
+    await inTime(page.evaluate(() => document.fonts.ready.then(() => true)), timeout)
     if (errors.length > 0) throw new Error(errors[0])
     await page.addScriptTag({ content: axe })
-    return { subject, width, findings: await page.evaluate(measure, { min: MIN_TARGET, rules: AXE_RULES }) }
+    return { subject, width, findings: await inTime(page.evaluate(measure, { min: MIN_TARGET, rules: AXE_RULES }), timeout) }
   } catch (error) {
-    return { subject, width, reason: oneLine((error as Error).message, 300) }
+    return { subject, width, reason: oneLine((error as Error).message.split('\nCall log:')[0]!, 300) }
   } finally {
     await page.close()
   }
