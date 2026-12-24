@@ -40,7 +40,7 @@ describe('reading a board', () => {
   })
 
   it('still has a board about to be changed read from the canvas in the same session before publishing', () => {
-    expect(rules).toContain('Read it from the canvas yourself, in the same session, before you publish it')
+    expect(rules).toContain('Have it saved from the canvas to disk in the same session')
     expect(section('Every publish ends with a refresh')).toContain('Read each board you will change from the canvas, not from your checkout, in the same session.')
   })
 
@@ -57,5 +57,51 @@ describe('reading a board', () => {
   it('is pointed to from design-change, which does not restate the model rule', () => {
     expect(skill('design-change')).toContain('`canvas-sync`, "Reading a board"')
     expect(skill('design-change')).not.toMatch(/haiku|session's own model/i)
+  })
+})
+
+describe('canvas files on disk', () => {
+  const rules = section('Reading a board')
+
+  it('has a Haiku helper save named canvas files into a named folder and report only paths and the version', () => {
+    expect(rules).toContain('**A helper saves them to disk.** Start a helper on Haiku')
+    expect(rules).toContain('the index (`project/canvas.json`), the tokens')
+    expect(rules).toContain("the stylesheets the boards link, your ticket's prototype boards and any other board you will change")
+    expect(rules).toContain('(its mapped boards; `artifact-type/dc-runtime.js` for a full refresh)')
+    expect(rules).toContain('(`artifact-files/<artifact id>/`')
+    expect(rules).toContain("It reports only the saved paths and the version, never a file's text.")
+  })
+
+  it('reads a canvas by its link alone at most once a session, and says why', () => {
+    expect(rules).toContain('**Read the canvas by its link alone at most once a session**')
+    expect(rules).toContain('because a publish is refused until the publishing session has read the canvas by its link')
+  })
+
+  it('keeps a copy to edit and a checksum list at a named path', () => {
+    expect(rules).toContain('copy it to `canvas/<canvas id>/` in your scratchpad directory')
+    expect(rules).toContain('a list beside the copy, `canvas/<canvas id>.sha256`, with paths relative to the saved folder')
+  })
+
+  it('asks for the link read again only when a publish is refused for a newer version', () => {
+    expect(rules).toContain('The one exception: a publish refused because the canvas has a newer version asks for it again.')
+  })
+
+  it('has the session make that read itself, since a helper\'s does not count', () => {
+    expect(rules).toContain('make that read yourself, not through a helper')
+    expect(rules).toContain("a helper's read does not count")
+  })
+
+  it('checks a saved board is still the latest before publishing over it', () => {
+    expect(rules).toContain('**Check a saved board is still the latest before you publish it.**')
+    expect(rules).toContain('have the helper read again the files you will publish')
+    expect(rules).toContain('The same version you saved from: nothing has changed.')
+    expect(rules).toContain('inside the saved folder, which now holds the new read, run `sha256sum -c <full path of the list>`')
+    expect(rules).toContain("write their lines in the list again from inside your copy, and take the publish's version")
+    expect(rules).toContain('never publish the older copy')
+  })
+
+  it('is pointed to from design-change, which does not restate it', () => {
+    expect(skill('design-change')).toContain('("Canvas files you work from")')
+    expect(skill('design-change')).not.toMatch(/link[- ]only|by its link|sha256|artifact-files/i)
   })
 })
