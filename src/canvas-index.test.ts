@@ -72,6 +72,16 @@ describe('prototype', () => {
     expect(files(from)).toEqual(once)
   })
 
+  it('never copies the board over a drawn copy the index already lists, read or not', () => {
+    const from = folder({ 'canvas.json': json({ boards: { 'Settings.TCK-45.dc.html': { x: 0, y: 0, w: 800, h: 600, page: 'TCK-45' } }, pages: [{ id: 'TCK-45' }] }) })
+    const source = main()
+    writeFileSync(join(source, 'project/Help.dc.html'), body('help'))
+    const out = run(from, ['prototype', '--from', from, '--source', source, '--ticket', 'TCK-45', '--boards', 'Settings.dc.html,Help.dc.html'])
+    expect(out.stderr).toBe('')
+    expect(out.stdout).toBe('publish project/canvas.json\npublish project/Help.TCK-45.dc.html\n')
+    expect(Object.keys(files(from))).toEqual(['Help.TCK-45.dc.html', 'canvas.json'])
+  })
+
   it('works on the main canvas itself, and on a shared page with --page', () => {
     const from = main()
     expect(run(from, ['prototype', '--from', from, '--ticket', 'TCK-45', '--page', 'prototypes', '--boards', 'Settings.dc.html']).stderr).toBe('')
@@ -120,7 +130,16 @@ describe('prototype', () => {
     const from = prototypes()
     writeFileSync(join(from, 'drawing-board.config.json'), json({ canvases: [{ id: 'main', role: 'main', artifact: 'https://claude.ai/artifact/m' }, { id: 'prototypes', role: 'prototypes', artifact: 'https://claude.ai/artifact/p' }] }))
     writeFileSync(join(from, 'project/S.TCK-45.dc.html'), body('a'))
-    for (const args of [['prototype', '--boards', 'S.dc.html', '--size', '1x1'], ['clean-up']]) expect(run(from, [...args, '--from', from, '--ticket', 'TCK-45', '--canvas', 'prototypes']).stderr).toBe('')
+    for (const args of [['prototype', '--boards', 'S.dc.html', '--size', '1x1'], ['clean-up']]) expect(run(from, [...args, '--from', from, '--ticket', 'TCK-45']).stderr).toBe('')
+  })
+
+  it('refuses a flag it does not take, and an index whose lists are not lists', () => {
+    const from = shared()
+    for (const flag of ['--page=prototypes', '--pgae', '--canvas']) refuses(['clean-up', '--from', from, '--ticket', 'TCK-45', flag, 'prototypes'], /is not a flag here/, [from])
+    for (const [key, value] of [['pages', null], ['order', {}], ['notes', []]] as const) {
+      const bad = folder({ 'canvas.json': json({ boards: { 'S.TCK-45.dc.html': { w: 1, h: 1, page: 'TCK-45' } }, [key]: value }) })
+      refuses(['clean-up', '--from', bad, '--ticket', 'TCK-45'], new RegExp(`"${key}" is not a`), [bad])
+    }
   })
 
   it('never reads or writes through a link in the folder', () => {
@@ -227,7 +246,8 @@ const OTHER = {
   board: '"Settings.TCK-46.dc.html":{"w":1,  "h":2,"page":"TCK-46","title":"Caf\\u00e9 1.50","x":0.0,"y":0}',
   shared: '"Old.TCK-46.dc.html": { "page": "prototypes", "w": 1e2, "h": 2 }',
   note: '"theirs": {"page":"TCK-46","text":"Differs from TCK-45"}',
-  sharedNote: '"both": { "page": "prototypes", "text": "TCK-45 and TCK-46" }',
+  sharedNote: '"both": { "page": "prototypes", "text": "TCK-45 and tck-46" }',
+  quoted: '"said": {"page":"TCK-46","text":"a \\"} ] , {\\" b"}',
   page: '{ "id":"TCK-46" , "name":"TCK-46 theirs" }',
 }
 const shared = () =>
@@ -251,7 +271,9 @@ const shared = () =>
     "mine": {"page": "TCK-45", "text": "draft"},
     ${OTHER.note},
     "pointer": {"page": "prototypes", "text": "See Mine.TCK-45 for TCK-45"},
-    ${OTHER.sharedNote}
+    "screen": {"page": "prototypes", "text": "NewScreen is a draft"},
+    ${OTHER.sharedNote},
+    ${OTHER.quoted}
   }
 }
 `,
@@ -281,7 +303,8 @@ describe('clean-up', () => {
   ],
   "notes": {
     ${OTHER.note},
-    ${OTHER.sharedNote}
+    ${OTHER.sharedNote},
+    ${OTHER.quoted}
   }
 }
 `,
@@ -291,7 +314,7 @@ describe('clean-up', () => {
   it('leaves a shared page’s notes alone with no --page, and empties a list it takes everything from', () => {
     const from = shared()
     expect(run(from, ['clean-up', '--from', from, '--ticket', 'TCK-45']).stderr).toBe('')
-    expect(Object.keys(index(from).notes)).toEqual(['theirs', 'pointer', 'both'])
+    expect(Object.keys(index(from).notes)).toEqual(['theirs', 'pointer', 'screen', 'both', 'said'])
     const only = folder({ 'canvas.json': json({ boards: { 'S.TCK-45.dc.html': { w: 1, h: 1, page: 'TCK-45' } }, order: ['S.TCK-45.dc.html'], pages: [{ id: 'TCK-45' }] }) })
     expect(run(only, ['clean-up', '--from', only, '--ticket', 'TCK-45']).stderr).toBe('')
     expect(index(only)).toEqual({ boards: {}, order: [], pages: [] })
@@ -306,6 +329,13 @@ describe('clean-up', () => {
     const from = shared()
     writeFileSync(join(from, 'project/Settings.TCK-46.dc.html'), '<dc-import name="NewScreen"></dc-import>')
     refuses(['clean-up', '--from', from, '--ticket', 'TCK-45'], /Missing board file: Settings\.TCK-46\.dc\.html imports NewScreen\.dc\.html/, [from])
+  })
+
+  it('takes a title for no import, and lets a removed board import another', () => {
+    const from = shared()
+    writeFileSync(join(from, 'project/Settings.TCK-46.dc.html'), '<div title="NewScreen" class="NewScreen">x</div>')
+    writeFileSync(join(from, 'project/Mine.TCK-45.dc.html'), '<dc-import name="./NewScreen"></dc-import>')
+    expect(run(from, ['clean-up', '--from', from, '--ticket', 'TCK-45']).stderr).toBe('')
   })
 
   it("refuses a name clash: another ticket's copy on the ticket's page", () => {

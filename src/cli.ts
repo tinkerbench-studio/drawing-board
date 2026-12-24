@@ -129,6 +129,12 @@ const INDEX_USAGE = {
   'clean-up': 'clean-up --from <folder> --ticket <KEY> [--page <id>]',
 }
 
+/** Refuses a flag the command does not take, `--page=x` and a misspelt one included: left unread, it would change what is edited. */
+const knownFlags = (argv: readonly string[], usage: string) => {
+  const unknown = argv.find(a => a.startsWith('--') && a !== '--config' && !usage.includes(`${a} `))
+  if (unknown !== undefined) throw new SnapshotError(`${unknown} is not a flag here. Usage: drawing-board ${usage}`)
+}
+
 const sizeOf = (size: string) => {
   const found = /^([1-9]\d*)x([1-9]\d*)$/.exec(size)
   if (found === null) throw new SnapshotError(`--size is <width>x<height>, such as 1280x800, not "${size}".`)
@@ -136,8 +142,10 @@ const sizeOf = (size: string) => {
 }
 
 /** The plan of one of the index commands, from its flags. */
-const planFor = (command: keyof typeof INDEX_USAGE, config: Config, argv: readonly string[]): { from: string; plan: IndexPlan } => {
+const planFor = (command: keyof typeof INDEX_USAGE, load: () => Config, argv: readonly string[]): { from: string; plan: IndexPlan } => {
   const usage = INDEX_USAGE[command]
+  knownFlags(argv, usage)
+  const config = load()
   const from = needed(argv, 'from', usage)
   const common = { from, folder: readFolder(from), ticket: needed(argv, 'ticket', usage), tokens: config.tokens, limit: config.limits.files, prototype: config.prototypePages }
   const page = optional(argv, 'page', usage)
@@ -161,7 +169,7 @@ const planFor = (command: keyof typeof INDEX_USAGE, config: Config, argv: readon
 }
 
 /** Plans, then writes the folder (a refusal comes first, so it writes nothing) and prints what to publish and delete. */
-const editCanvasIndex = (command: keyof typeof INDEX_USAGE, config: Config, argv: readonly string[]) => {
+const editCanvasIndex = (command: keyof typeof INDEX_USAGE, config: () => Config, argv: readonly string[]) => {
   const { from, plan } = planFor(command, config, argv)
   // Removed first, so a write never follows a link out of the folder.
   for (const path of [...Object.keys(plan.write), ...plan.delete]) rmSync(join(from, 'project', path), { force: true })
@@ -309,7 +317,7 @@ const main = async (argv: readonly string[]) => {
   if (command === 'required-pictures') return await requiredPicturesCommand(config(), argv)
   if (command === 'find') return find(rest)
   // Only fold-in works on a canvas of the config: the others are run on the prototypes canvas, which has no snapshot.
-  if (command === 'prototype' || command === 'fold-in' || command === 'clean-up') return editCanvasIndex(command, command === 'fold-in' ? config() : loadConfig(flag(argv, 'config')), rest)
+  if (command === 'prototype' || command === 'fold-in' || command === 'clean-up') return editCanvasIndex(command, () => (command === 'fold-in' ? config() : loadConfig(flag(argv, 'config'))), rest)
   if (command === 'index') return storyIndex(config())
   if (command === 'report') return report(config())
   console.error(USAGE)

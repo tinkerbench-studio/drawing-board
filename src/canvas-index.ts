@@ -29,7 +29,7 @@ const SUFFIX = /\.([A-Za-z]{2,6}-\d+)\.dc\.html$/
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** `key` as a word of `text`: `TCK-4` is not in `TCK-45`. */
 const names = (text: string, key: string) => new RegExp(`(?<![A-Za-z0-9])${escape(key)}(?!\\d)`, 'i').test(text)
-const ticketsIn = (text: string) => [...text.matchAll(/(?<![A-Za-z0-9])[A-Z]{2,6}-\d+/g)].map(m => m[0])
+const ticketsIn = (text: string) => [...text.matchAll(/(?<![A-Za-z0-9])[A-Za-z]{2,6}-\d+/g)].map(m => m[0].toUpperCase())
 
 const checkTicket = (ticket: string) => {
   if (!TICKET_KEY.test(ticket)) throw new SnapshotError(`"${ticket}" is not a ticket key, such as TCK-45.`)
@@ -53,12 +53,15 @@ const readIndex = (folder: ReadFolder, from: string): Index => {
     throw new SnapshotError(`${from}/project/${INDEX} is not JSON.`)
   }
   if (!isRecord(raw) || !isRecord(raw.boards) || !Object.values(raw.boards).every(isRecord)) throw new SnapshotError(`${from}/project/${INDEX} has no "boards" object.`)
+  for (const [key, fits, what] of [['pages', Array.isArray, 'list'], ['order', Array.isArray, 'list'], ['notes', isRecord, 'object']] as const) {
+    if (raw[key] !== undefined && !fits(raw[key])) throw new SnapshotError(`${from}/project/${INDEX}: "${key}" is not a ${what}.`)
+  }
   return {
     text,
     boards: raw.boards as Record<string, Board>,
-    pages: Array.isArray(raw.pages) ? (raw.pages.filter(isRecord) as Page[]) : [],
-    notes: isRecord(raw.notes) ? (Object.fromEntries(Object.entries(raw.notes).filter(([, n]) => isRecord(n))) as Record<string, Json>) : {},
-    order: Array.isArray(raw.order) ? raw.order.filter((f): f is string => typeof f === 'string') : [],
+    pages: ((raw.pages ?? []) as unknown[]).filter(isRecord) as Page[],
+    notes: Object.fromEntries(Object.entries((raw.notes ?? {}) as Json).filter(([, n]) => isRecord(n))) as Record<string, Json>,
+    order: ((raw.order ?? []) as unknown[]).filter((f): f is string => typeof f === 'string'),
   }
 }
 
@@ -152,7 +155,7 @@ const checkResult = (input: { before: Index; after: string; folder: ReadFolder; 
 }
 
 /** Refuses a text that imports, by name, one of the boards `gone` matches: it would be left naming a file that is not there. */
-const importOf = (text: string, stem: string) => new RegExp(`["'](?:\\./)?${stem}(?:\\.dc\\.html)?["']`).exec(text)
+const importOf = (text: string, stem: string) => new RegExp(`<(?:dc|x)-import\\b[^>]*?["'](?:\\./)?${stem}(?:\\.dc\\.html)?["']`).exec(text)
 
 /** Where a board of this size goes on a page: under everything already on it. */
 const below = (boards: Record<string, Board>, page: string) => {
@@ -191,9 +194,10 @@ export const prototypePlan = (input: Common & { source?: { from: string; folder:
     const base = baseName(file, input.ticket)
     const listed = index.boards[file]
     if (listed !== undefined && listed.page !== pageId) throw new SnapshotError(`Name clash: ${file} is already on the page "${listed.page ?? 'none'}".`)
-    if (!input.folder.paths.includes(file)) {
+    // A copy the index already lists is the canvas's drawn one, read or not: copying the board again would undo it.
+    if (!input.folder.paths.includes(file) && listed === undefined) {
       if (source.folder.paths.includes(base)) write[file] = source.folder.read(base)
-      else if (listed === undefined) throw new SnapshotError(`Missing board file: neither project/${file} nor ${base} to copy it from is there.`)
+      else throw new SnapshotError(`Missing board file: neither project/${file} nor ${base} to copy it from is there.`)
     }
     if (input.folder.paths.includes(file) || write[file] !== undefined) publish.push(file)
     if (listed !== undefined) continue
@@ -246,7 +250,7 @@ export const foldInPlan = (input: Common & { source?: { from: string; folder: Re
     } else if (listed.page !== undefined && listed.page !== input.ticket && isPrototype(index.pages, listed.page, input.prototype)) throw new SnapshotError(`Name clash: ${file} is on the prototype page "${listed.page}".`)
     const text = source.folder.read(from)
     const imported = importOf(text, `[A-Za-z0-9_.-]*\\.${escape(input.ticket)}`)
-    if (imported !== null) throw new SnapshotError(`Missing board file: ${from} imports ${imported[0].slice(1, -1)}, a prototype copy that will not be there: import it under its own name.`)
+    if (imported !== null) throw new SnapshotError(`Missing board file: ${from} imports ${/["']([^"']*)["']$/.exec(imported[0])![1]}, a prototype copy that will not be there: import it under its own name.`)
     if (!input.folder.paths.includes(file) || input.folder.read(file) !== text) {
       write[file] = text
       publish.push(file)
@@ -293,7 +297,7 @@ export const cleanUpPlan = (input: Common & { page?: string }): IndexPlan => {
       if (input.page === undefined || note.page !== input.page) return []
       const text = typeof note.text === 'string' ? note.text : ''
       const named = names(text, input.ticket) || [...drop].some(f => text.includes(f.replace(/\.dc\.html$/, '')))
-      return named && ticketsIn(text).every(t => t === input.ticket) ? [id] : []
+      return named && ticketsIn(text).every(t => t === input.ticket.toUpperCase()) ? [id] : []
     }),
   )
   const hasPage = index.pages.some(p => p.id === input.ticket)

@@ -87,7 +87,7 @@ canvas**: each prints the files to publish and to delete, a line each (`publish 
 `delete project/…`), never their contents, and you publish them with the Artifact tool.
 
 - **`prototype`** adds the ticket's page (its id the ticket key; `--name` for its title) and, for each
-  board, `<Board>.<KEY>.dc.html`. A copy already in the folder is kept. One that is not is copied from
+  board, `<Board>.<KEY>.dc.html`. A copy already in the folder, or already listed in the index, is kept as it is. A new one that is not in the folder is copied from
   `--source`, a read of the canvas that holds the board (the folder itself when left out), and takes that
   board's size. A new screen has no such board: draw `<Board>.<KEY>.dc.html` into the folder and pass
   `--size <width>x<height>`. `--page <id>` uses one shared page in place of a page per ticket.
@@ -107,7 +107,10 @@ file that is missing (or, for `clean-up`, a board that stays and imports one bei
 (a board already on another page or, for `fold-in`, another canvas's; names that differ only in case; a
 page title already used; another ticket's copy on this ticket's page), or more than `limits.files` files
 (512). The files are counted as `status` counts them, from the index and the folder, so a folder that holds
-only part of the canvas gives a lower bound.
+only part of the canvas gives a lower bound. In the same way, `clean-up` looks for an import of a removed
+board only in the board files the folder holds: one it was not given is not checked.
+
+A flag a command does not take is refused, the `--flag=value` form too.
 
 The browser commands need `playwright-core` (an optional peer dependency: `npm install --save-dev
 playwright-core`) and a Chromium, found as "Which Chromium" (below) says. `drawing-board browser`
