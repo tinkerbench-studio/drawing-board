@@ -2,7 +2,6 @@
 // `project/canvas.json`, on a folder read from the canvas. Each plans the files to write and delete, checks the
 // result and refuses before anything is written. Nothing here publishes: the session does, with what it prints.
 // Pure; cli.ts reads and writes.
-import { TAG_BODY } from './extra-checks.ts'
 import { entries, indentOf, member, render, splice } from './json-splice.ts'
 import { SnapshotError } from './sample.ts'
 import { countCanvasFiles } from './snapshot.ts'
@@ -156,6 +155,9 @@ const checkResult = (input: { before: Index; after: string; folder: ReadFolder; 
   if (files > input.limit) throw new SnapshotError(`Too many files: the canvas would hold ${files}, over its limit of ${input.limit}.`)
 }
 
+/** What a tag holds after its name, up to its closing `>`: one inside a quoted value does not end it, and a stray quote elsewhere starts none. */
+const TAG_BODY = `(?:=\\s*(?:"[^"]*"|'[^']*')|=(?!\\s*["'])|[^>=])*`
+
 /** The boards a board's source imports, by name: what its `dc-import` and `x-import` tags point at, outside comments. */
 const importedBy = (source: string): string[] =>
   [...source.replace(/<!--[\s\S]*?-->/g, '').matchAll(new RegExp(`<(?:dc|x)-import\\b(${TAG_BODY})>`, 'g'))].flatMap(tag =>
@@ -291,7 +293,9 @@ export const cleanUpPlan = (input: Common & { page?: string }): IndexPlan => {
   const index = readIndex(input.folder, input.from)
   const own = (file: string) => SUFFIX.exec(file)?.[1]
   // A word such as `col-4` is shaped like a key: it is another ticket's only under the prefix of a ticket the canvas knows.
-  const prefixes = new Set([input.ticket, ...index.pages.flatMap(p => ticketsIn(`${p.id} ${String(p.name ?? '').split(/\s/)[0]}`))].map(prefixOf))
+  // It knows the tickets its pages name and its copies are named for (in capitals, as keys are written: `.col-4` is no copy).
+  const copies = Object.keys(index.boards).flatMap(f => own(f) ?? []).filter(key => key === key.toUpperCase())
+  const prefixes = new Set([input.ticket, ...copies, ...index.pages.flatMap(p => ticketsIn(`${p.id} ${String(p.name ?? '').split(/\s/)[0]}`))].map(prefixOf))
   const anothers = (key: string) => key.toUpperCase() !== input.ticket.toUpperCase() && prefixes.has(prefixOf(key))
   const drop = new Set<string>()
   for (const [file, board] of Object.entries(index.boards)) {

@@ -355,6 +355,21 @@ describe('clean-up', () => {
     expect(index(from)).toEqual({ boards: {}, pages: [{ id: 'shared' }], notes: {} })
   })
 
+  it('knows another project’s ticket from a copy alone', () => {
+    const canvas = (page: string) => folder({ 'canvas.json': json({ boards: { 'A.TCK-45.dc.html': { w: 1, h: 1, page: 'TCK-45' }, 'B.NOK-12.dc.html': { w: 1, h: 1, page } }, pages: [{ id: 'TCK-45' }, { id: 'shared' }], notes: { waits: { page: 'shared', text: 'TCK-45 waits for NOK-12' } } }) })
+    const from = canvas('shared')
+    expect(run(from, ['clean-up', '--from', from, '--ticket', 'TCK-45', '--page', 'shared']).stderr).toBe('')
+    expect(Object.keys(index(from).notes)).toEqual(['waits'])
+    const mixed = canvas('TCK-45')
+    refuses(['clean-up', '--from', mixed, '--ticket', 'TCK-45'], /Name clash: B\.NOK-12\.dc\.html is NOK-12's copy/, [mixed])
+  })
+
+  it('reads an import beside an unpaired apostrophe', () => {
+    const from = shared()
+    writeFileSync(join(from, 'project/Settings.TCK-46.dc.html'), "<dc-import data-x=it's name=\"NewScreen\"></dc-import>")
+    refuses(['clean-up', '--from', from, '--ticket', 'TCK-45'], /imports NewScreen\.dc\.html/, [from])
+  })
+
   it('takes a title for no import, and lets a removed board import another', () => {
     const from = shared()
     writeFileSync(join(from, 'project/Settings.TCK-46.dc.html'), '<div title="NewScreen" class="NewScreen">x</div>')

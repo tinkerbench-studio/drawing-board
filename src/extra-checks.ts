@@ -104,9 +104,6 @@ const decodePassed = (file: string, key: string, text: string) =>
     return known
   })
 
-/** What a tag holds after its name, up to its closing `>`: one inside a quoted attribute does not end it. */
-export const TAG_BODY = `(?:"[^"]*"|'[^']*'|[^>"'])*`
-
 /**
  * The values one board's source passes to an import as a literal prop (`<dc-import count="2" data-sample-count="header.count">`).
  * `extractSamples` reads only leaf marks, so these are not in the snapshot's samples. The prop is taken as written, entities
@@ -116,7 +113,7 @@ export const TAG_BODY = `(?:"[^"]*"|'[^']*'|[^>"'])*`
 export const passedSamples = (file: string, source: string): Record<string, string> => {
   const html = source.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '')
   const samples: Record<string, string> = {}
-  for (const tag of html.matchAll(new RegExp(`<dc-import\\b(${TAG_BODY})>`, 'g'))) {
+  for (const tag of html.matchAll(/<dc-import\b((?:"[^"]*"|[^>"])*)>/g)) {
     const attrs = new Map<string, string>()
     for (const a of tag[1]!.matchAll(/([A-Za-z_][\w:.-]*)\s*=\s*"([^"]*)"/g)) attrs.set(a[1]!, a[2]!)
     for (const [name, key] of attrs) {
