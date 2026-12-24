@@ -1,6 +1,6 @@
 {
   "name": "@tinkerbench-studio/drawing-board",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "The committed snapshot of a claude.ai design canvas, one set of files per board, and the checks that keep it, the canvas and Storybook in step.",
   "type": "module",
   "license": "MIT",
@@ -41,9 +41,10 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p site",
     "test": "vitest run",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "site:build": "npm run build && node site/build.ts"
   },
   "dependencies": {
     "axe-core": "4.14.1",
@@ -64,6 +65,7 @@
   "devDependencies": {
     "@types/node": "22.20.5",
     "esbuild": "0.28.2",
+    "marked": "18.4.4",
     "playwright-core": "1.66.1",
     "typescript": "7.1.2",
     "vitest": "5.1.2"

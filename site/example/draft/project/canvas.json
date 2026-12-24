@@ -1,0 +1,38 @@
+{
+  "pages": [
+    {
+      "id": "loans",
+      "name": "Loans"
+    },
+    {
+      "id": "account",
+      "name": "Account"
+    }
+  ],
+  "boards": {
+    "Loans.dc.html": {
+      "title": "Loans",
+      "page": "loans",
+      "w": 800,
+      "h": 420
+    },
+    "Loan.dc.html": {
+      "title": "One loan",
+      "page": "loans",
+      "w": 800,
+      "h": 320
+    },
+    "SignIn.dc.html": {
+      "title": "Sign in",
+      "page": "account",
+      "w": 800,
+      "h": 380
+    },
+    "Reminders.dc.html": {
+      "title": "Reminders",
+      "page": "account",
+      "w": 800,
+      "h": 360
+    }
+  }
+}

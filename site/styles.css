@@ -1,0 +1,232 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#fcfcfb, #121316);
+  --panel: light-dark(#f2f2ef, #1b1c20);
+  --text: light-dark(#1d1f23, #ececee);
+  --muted: light-dark(#5b5e66, #9a9ca3);
+  --line: light-dark(#d9d9d4, #34363d);
+  --link: light-dark(#2346c4, #93abff);
+  --action: #2346c4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 16px/1.65 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+a {
+  color: var(--link);
+}
+
+.skip {
+  position: absolute;
+  left: -999px;
+}
+
+.skip:focus {
+  left: 1rem;
+  top: 1rem;
+  background: var(--page);
+  padding: 0.5rem;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.5rem;
+  padding: 0 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+header a {
+  display: flex;
+  align-items: center;
+  min-height: 3rem;
+}
+
+header .brand {
+  font-weight: 700;
+  font-size: 1.1rem;
+  text-decoration: none;
+}
+
+header nav {
+  display: flex;
+  gap: 1.25rem;
+  margin-right: auto;
+}
+
+header [aria-current='page'] {
+  font-weight: 700;
+}
+
+main {
+  width: 100%;
+  min-width: 0;
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1.25rem 1.25rem 3rem;
+  overflow-wrap: break-word;
+}
+
+.docs {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  max-width: 80rem;
+  margin: 0 auto;
+}
+
+.docs-nav {
+  padding: 1.25rem 0.75rem;
+}
+
+.docs-nav b {
+  display: block;
+  padding: 0.75rem 0.6rem 0.25rem;
+  font-size: 0.85rem;
+}
+
+.docs-nav a {
+  display: block;
+  padding: 0.25rem 0.6rem;
+  border-radius: 6px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.docs-nav a:hover {
+  color: var(--text);
+}
+
+.docs-nav [aria-current='page'] {
+  background: var(--panel);
+  color: var(--link);
+  font-weight: 600;
+}
+
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 1.35rem;
+  margin-top: 2.25rem;
+}
+
+.lead {
+  font-size: 1.1rem;
+  color: var(--muted);
+}
+
+code {
+  font: 0.9em ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace;
+}
+
+:not(pre) > code {
+  background: var(--panel);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+
+pre {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.8rem 1rem;
+  overflow-x: auto;
+  line-height: 1.5;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.93rem;
+}
+
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.5rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: normal;
+}
+
+td {
+  min-width: 9rem;
+}
+
+figure {
+  margin: 1rem 0;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+/* The picture's own lower half is empty page: the home page shows its top. */
+.hero {
+  width: 100%;
+  aspect-ratio: 1632 / 500;
+  object-fit: cover;
+  object-position: top;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  border-radius: 8px;
+  border: 1px solid var(--action);
+  text-decoration: none;
+}
+
+.actions .primary {
+  background: var(--action);
+  color: #ffffff;
+}
+
+footer {
+  border-top: 1px solid var(--line);
+  padding: 1rem 1.25rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+@media (max-width: 52rem) {
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .docs-nav {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .docs-nav a {
+    display: inline-block;
+  }
+}
