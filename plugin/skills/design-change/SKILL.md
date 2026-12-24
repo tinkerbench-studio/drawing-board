@@ -45,7 +45,8 @@ changes to it start there.
    canvas, mount its components (`<x-import component-from-global-scope="…">`) rather than copying
    their markup, so the board follows the system.
    A board you read only for reference goes through a helper agent, from the committed snapshot when it
-   holds it, and never as a whole canvas page (`canvas-sync`, "Reading a board").
+   holds it, and never as a whole canvas page (`canvas-sync`, "Reading a board"). The canvas files you
+   work from, and what to do before you publish them, are there too ("Canvas files you work from").
    **Command:** read the index (`project/canvas.json`) of the canvas the page goes on into a folder, and
    the index and the boards to copy of the main canvas into another, then run
    `drawing-board prototype --from <folder> --source <main folder> --ticket <KEY> --boards A.dc.html,B.dc.html`
