@@ -21,7 +21,7 @@ export type PageShot = string | { html: string; width?: number; css?: string }
 
 /**
  * A story the project draws itself: a whole HTML document (relative URLs in it resolve against `assets`, a folder served
- * at the page's root, when set). `annotate` and `layout` use it in place of a story from the built Storybook.
+ * at the page's root, when set). `annotate`, `layout` and `render-check` use it in place of a story from the built Storybook.
  */
 export type StoryPage = { html: string; assets?: string; /** A selector to wait for before shooting. */ ready?: string }
 

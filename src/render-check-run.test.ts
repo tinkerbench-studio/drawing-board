@@ -1,0 +1,162 @@
+// render-check end to end, on a stand-in project: boards and a built Storybook with one fault of each kind, a clean
+// board, and each way a render or the whole run fails. Needs a Chromium (PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH); without
+// one the browser tests are skipped.
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+import { parseConfig } from './config.ts'
+import { renderCheck } from './render-check-run.ts'
+
+const write = (dir: string, path: string, text: string) => {
+  mkdirSync(join(dir, path, '..'), { recursive: true })
+  writeFileSync(join(dir, path), text)
+}
+
+const page = (body: string) => `<!doctype html><html lang="en"><head><title>t</title></head><body style="margin:0;background:#fff;color:#000">${body}</body></html>`
+const big = 'style="width:60px;height:60px"'
+const CLEAN = `<main><h1>Trips</h1><button ${big}>Save</button><label style="display:block;height:50px">Name <input style="height:48px;width:100px"></label><p>Read the <a href="#a">small print</a> first.</p><label style="display:block;width:200px;height:50px"><input type="checkbox"> Keep me</label><button disabled style="width:10px;height:10px">x</button><div style="overflow-x:auto;width:100px"><div style="width:900px">A long row</div></div></main>`
+const FAULTS = '<main><div class="wide" style="width:900px;height:10px;background:#ccc">w</div><button style="width:20px;height:20px">Go</button><p class="faint" style="color:#ccc">Faint words</p><input id="q" style="width:100px;height:50px"><div style="overflow-x:auto;width:100px"><div style="width:2000px">A long row</div></div></main>'
+
+/** A board, its map entry and the story that shows it (none when `story` is null). */
+const board = (dir: string, name: string, html: string | null, entry: object | null = { story: `Pages/${name}` }) => {
+  if (html !== null) write(dir, `design/canvas/boards/${name}.dc.html`, html)
+  if (entry !== null) write(dir, `design/canvas/boards/${name}.map.json`, JSON.stringify(entry))
+  write(dir, `design/canvas/boards/${name}.meta.json`, JSON.stringify({ file: `${name}.dc.html`, title: null, page: null, w: 600, h: 300 }))
+}
+
+/** A project of the given boards, with a built Storybook whose stories are `stories` (title → body; a body of null draws nothing). */
+const project = (stories: Record<string, string | null> = {}, settings: object = {}) => {
+  const dir = mkdtempSync(join(tmpdir(), 'drawing-board-render-'))
+  write(dir, 'drawing-board.config.json', JSON.stringify(settings))
+  const entries = Object.keys(stories).map(title => [title, { id: `${title.toLowerCase().replace('/', '-')}--default`, title, name: 'Default', type: 'story' }] as const)
+  write(dir, 'storybook-static/index.json', JSON.stringify({ entries: Object.fromEntries(entries) }))
+  const bodies = Object.fromEntries(entries.map(([title, e]) => [e.id, stories[title]]))
+  write(dir, 'storybook-static/iframe.html', page(`<div id="storybook-root"></div><script>const q = new URLSearchParams(location.search); const body = ${JSON.stringify(bodies)}[q.get('id')]; if (body) document.getElementById('storybook-root').innerHTML = body; if (q.get('globals') === 'theme:dark') document.getElementById('storybook-root').insertAdjacentHTML('beforeend', '<button style="width:10px;height:10px">d</button>')</script>`))
+  return { dir, config: parseConfig(JSON.stringify(settings), dir) }
+}
+
+const lines = (report: string, start: string) => report.split('\n').filter(l => l.startsWith(start))
+
+describe.skipIf(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH === undefined)('render-check in Chromium', () => {
+  it('reports each kind of finding on the board and on its story, at both widths', { timeout: 90000 }, async () => {
+    const { dir, config } = project({ 'Pages/Bad': FAULTS })
+    board(dir, 'Bad', page(FAULTS))
+    const { report, passed } = await renderCheck(config, { boards: ['Bad.dc.html'] })
+    expect(passed).toBe(false)
+    // At 1280 nothing scrolls sideways; at 390 the 900px block does. Everything else is found at both widths.
+    for (const subject of ['Bad.dc.html', 'story pages-bad--default']) {
+      expect(report).toContain(`${subject} at 390px: sideways scroll: the page is 900px wide; widest: div.wide "w"`)
+      expect(report).not.toContain(`${subject} at 1280px: sideways scroll`)
+      for (const width of [1280, 390]) {
+        expect(report).toContain(`${subject} at ${width}px: target under 44px: button "Go" is 20×20`)
+        expect(report).toContain(`${subject} at ${width}px: low contrast: p.faint "Faint words" is 1.6:1, needs 4.5:1`)
+        expect(report).toMatch(new RegExp(`${subject} at ${width}px: unlabelled control: input#q \\(`))
+      }
+    }
+    expect(report).toContain('Checked 4 of 4 renders: 14 findings, 8 not measured.')
+  })
+
+  it('passes a board and a story with nothing wrong: with a small box in a big label, a disabled button, a link in a sentence and a scrolling row', { timeout: 90000 }, async () => {
+    const { dir, config } = project({ 'Pages/Good': CLEAN })
+    board(dir, 'Good', page(CLEAN))
+    expect(await renderCheck(config, { boards: ['Good.dc.html'] })).toEqual({ report: 'Checked 4 of 4 renders: nothing found.', passed: true })
+  })
+
+  it('checks only the boards named, at the desktop width asked for', { timeout: 90000 }, async () => {
+    const { dir, config } = project({ 'Pages/Good': CLEAN, 'Pages/Bad': FAULTS })
+    board(dir, 'Good', page(CLEAN))
+    board(dir, 'Bad', page(FAULTS))
+    const { report } = await renderCheck(config, { boards: ['Bad.dc.html'], width: 800 })
+    expect(report).toContain('Bad.dc.html at 800px: sideways scroll')
+    expect(report).not.toContain('Good')
+    expect(report).not.toContain('1280px')
+  })
+
+  it('draws the stories in each of the project’s themes, or the one asked for', { timeout: 90000 }, async () => {
+    const { dir, config } = project({ 'Pages/Good': CLEAN }, { themes: ['light', 'dark'] })
+    board(dir, 'Good', page(CLEAN))
+    const both = await renderCheck(config, { boards: ['Good.dc.html'] })
+    expect(both.report).toContain('story pages-good--default (dark) at 390px: target under 44px: button "d" is 16×10')
+    expect(both.report).toContain('Checked 6 of 6 renders')
+    const light = await renderCheck(config, { boards: ['Good.dc.html'], theme: 'light' })
+    expect(light).toEqual({ report: 'Checked 4 of 4 renders: nothing found.', passed: true })
+  })
+
+  it('reports a board or story it cannot render as not checked, with the reason', { timeout: 90000 }, async () => {
+    const { dir, config } = project({ 'Pages/Blank': null, 'Pages/Throws': CLEAN, 'Pages/Script': CLEAN })
+    board(dir, 'Blank', page(''))
+    board(dir, 'Throws', page(`${CLEAN}<script>throw new Error('boom')</script>`))
+    board(dir, 'Script', page(`${CLEAN}<script src="./missing.js"></script>`))
+    board(dir, 'NoCopy', null, { story: 'Pages/Nowhere' })
+    board(dir, 'NoMap', page(CLEAN), null)
+    board(dir, 'Unbuilt', null, { none: 'not built' })
+    const { report, passed } = await renderCheck(config, { boards: ['Blank.dc.html', 'Throws.dc.html', 'Script.dc.html', 'NoCopy.dc.html', 'NoMap.dc.html', 'Unbuilt.dc.html'], timeout: 1500 })
+    expect(passed).toBe(false)
+    for (const width of [1280, 390]) {
+      expect(report).toContain(`Blank.dc.html at ${width}px: not checked: nothing was drawn in 1.5 s`)
+      expect(report).toContain(`story pages-blank--default at ${width}px: not checked: nothing was drawn in 1.5 s`)
+      expect(report).toContain(`Throws.dc.html at ${width}px: not checked: a script error: boom`)
+      expect(report).toContain(`Script.dc.html at ${width}px: not checked: HTTP 404 for /missing.js`)
+      expect(report).toContain(`NoCopy.dc.html at ${width}px: not checked: no copy in `)
+      expect(report).toContain(`the story of NoCopy.dc.html at ${width}px: not checked: No story titled "Pages/Nowhere"`)
+      expect(report).toContain(`the story of NoMap.dc.html at ${width}px: not checked: the board has no map entry`)
+    }
+    expect(report).toContain('Unbuilt.dc.html: no story to check (mapped none: not built).')
+    expect(lines(report, 'Throws.dc.html').every(l => l.includes('not checked'))).toBe(true)
+  })
+
+  it('reports a story Storybook shows an error for as not checked', { timeout: 90000 }, async () => {
+    const { dir, config } = project({ 'Pages/Err': CLEAN })
+    board(dir, 'Err', page(CLEAN))
+    write(dir, 'storybook-static/iframe.html', page('<div id="storybook-root"></div><div class="sb-errordisplay">Cannot read props</div>'))
+    const { report, passed } = await renderCheck(config, { boards: ['Err.dc.html'] })
+    expect(report).toContain('story pages-err--default at 390px: not checked: Storybook shows an error: Cannot read props')
+    expect(passed).toBe(false)
+  })
+
+  it('checks the page the storyPage() hook draws, with no built Storybook, and says when the hook fails', { timeout: 90000 }, async () => {
+    const { dir, config } = project({}, { hooks: 'hooks.mjs', storybook: 'no-such-build' })
+    board(dir, 'Good', page(CLEAN))
+    board(dir, 'Broken', page(CLEAN))
+    write(dir, 'hooks.mjs', `export const storyPage = ({ board }) => { if (board === 'Broken.dc.html') throw new Error('no markup'); return { html: ${JSON.stringify(page(FAULTS))} } }`)
+    const { report } = await renderCheck(config, { boards: ['Good.dc.html', 'Broken.dc.html'] })
+    expect(report).toContain('the story of Good.dc.html at 1280px: target under 44px: button "Go" is 20×20')
+    expect(report).toContain('the story of Broken.dc.html at 390px: not checked: the storyPage() hook failed: no markup')
+  })
+})
+
+describe('what render-check refuses', () => {
+  it('refuses an unknown board name, naming it, and checks nothing', async () => {
+    const { dir, config } = project({ 'Pages/Good': CLEAN })
+    board(dir, 'Good', page(CLEAN))
+    await expect(renderCheck(config, { boards: ['Good.dc.html', '../Nope.dc.html'] })).rejects.toThrow(/^No board "\.\.\/Nope\.dc\.html" in the snapshot/)
+  })
+
+  it('refuses a missing Storybook build, or one with no iframe.html, with the reason', async () => {
+    const { dir, config } = project({ 'Pages/Good': CLEAN })
+    board(dir, 'Good', page(CLEAN))
+    await expect(renderCheck(config, { boards: ['Good.dc.html'], storybook: join(dir, 'nowhere') })).rejects.toThrow(/nowhere is not a built Storybook \(no index\.json\)/)
+    write(dir, 'half/index.json', '{"entries":{}}')
+    await expect(renderCheck(config, { boards: ['Good.dc.html'], storybook: join(dir, 'half') })).rejects.toThrow(/no iframe\.html/)
+    write(dir, 'half/iframe.html', 'x')
+    write(dir, 'half/index.json', 'not json')
+    await expect(renderCheck(config, { boards: ['Good.dc.html'], storybook: join(dir, 'half') })).rejects.toThrow(/index\.json cannot be read/)
+  })
+
+  it('exits 1 with the reason from the command line', () => {
+    const { dir } = project()
+    board(dir, 'Good', page(CLEAN))
+    const cli = fileURLToPath(new URL('./cli.ts', import.meta.url))
+    const run = (args: string[]) => spawnSync(process.execPath, ['--experimental-strip-types', cli, 'render-check', ...args], { cwd: dir, encoding: 'utf8' })
+    const unknown = run(['--boards', 'Nope.dc.html'])
+    expect([unknown.status, unknown.stdout]).toEqual([1, ''])
+    expect(unknown.stderr).toMatch(/No board "Nope\.dc\.html"/)
+    const none = run([])
+    expect(none.status).toBe(1)
+    expect(none.stderr).toMatch(/Name the boards to check/)
+  })
+})

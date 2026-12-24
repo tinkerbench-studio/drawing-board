@@ -10,7 +10,8 @@ export * from './html.ts'
 export * from './landmarks.ts'
 export * from './pictures.ts'
 export * from './project.ts'
+export * from './render-check.ts'
 export * from './sample.ts'
 export * from './snapshot.ts'
 export * from './status.ts'
-// The browser half (story-shot, compare-pictures, annotate, layout, compare) needs playwright-core: import it from '@tinkerbench-studio/drawing-board/pictures'.
+// The browser half (story-shot, compare-pictures, annotate, layout, compare, render-check) needs playwright-core: import it from '@tinkerbench-studio/drawing-board/pictures'.
