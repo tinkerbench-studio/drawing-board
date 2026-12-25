@@ -8,7 +8,14 @@ const config = JSON.parse(readFileSync(new URL('../.tick-it/config.json', import
 
 describe('the release that pins drawing-board in the marketplace', () => {
   it('has a versioned releases section naming the workflow that releases', () => {
-    expect(config.releases).toEqual({ workflow: 'release.yml', versioned: true })
+    expect(config.releases).toMatchObject({ workflow: 'release.yml', versioned: true })
+  })
+
+  it('lists what ships', () => {
+    expect(config.releases.paths).toEqual({
+      include: ['/src/**', '/plugin/**', '/package.json', '/package-lock.json'],
+      exclude: ['/src/**/*.test.ts'],
+    })
   })
 
   it('makes a Ready XS ticket in the marketplace to run scripts/pin.mjs on a published release', () => {

@@ -1,6 +1,7 @@
 # The same process as the tick-it mod's release.yml: a pull request never changes the version, a merge to main publishes a prerelease, and a full
 # release is cut on demand with a part. Unlike the mod, this repository also publishes an npm package; the plugin carries the package's version, which is
-# the tag's. Nothing is tagged unless something that ships changed.
+# the tag's. Nothing is tagged unless something that ships changed: what
+# ships is releases.paths in .tick-it/config.json.
 name: Release
 # A dispatched run is named by its release input, so Tick-it can tell it from the others.
 run-name: ${{ inputs.release && format('Release {0}', inputs.release) || 'Release' }}
@@ -111,13 +112,18 @@ jobs:
             exit 1
           fi
           echo "commit=$(git rev-list -n 1 "$tag")" >> "$GITHUB_OUTPUT"
-      # Test files do not ship (package.json "files", tsconfig.build.json), so a change to them alone makes no tag.
+      # What ships is releases.paths in .tick-it/config.json, read as Tick-it reads it: a leading / is the repository's root.
       - name: Look for a change to what ships
         id: ships
         env:
           SINCE: ${{ github.event.before }}
         run: |
-          changed="$(git diff --name-only "$SINCE" HEAD -- src plugin package.json package-lock.json ':(exclude,glob)src/**/*.test.ts')"
+          specs="$(jq -r 'def spec: if startswith("/") then .[1:] else "**/" + . end;
+            .releases.paths
+            | if (.include | length) > 0 then . else error(".tick-it/config.json has no releases.paths.include") end
+            | (.include[] | ":(glob)" + spec), ((.exclude // [])[] | ":(exclude,glob)" + spec)' .tick-it/config.json)"
+          mapfile -t paths <<< "$specs"
+          changed="$(git diff --name-only "$SINCE" HEAD -- "${paths[@]}")"
           if [ -n "$changed" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
       - name: Write the package's prerelease version
         id: package
@@ -218,13 +224,18 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-list -n 1 "$tag")" >> "$GITHUB_OUTPUT"
-      # Test files do not ship (package.json "files", tsconfig.build.json), so a change to them alone makes no tag.
+      # What ships is releases.paths in .tick-it/config.json, read as Tick-it reads it: a leading / is the repository's root.
       - name: Look for a change to what ships
         id: ships
         env:
           SINCE: ${{ steps.last.outputs.commit }}
         run: |
-          changed="$(git diff --name-only "$SINCE" HEAD -- src plugin package.json package-lock.json ':(exclude,glob)src/**/*.test.ts')"
+          specs="$(jq -r 'def spec: if startswith("/") then .[1:] else "**/" + . end;
+            .releases.paths
+            | if (.include | length) > 0 then . else error(".tick-it/config.json has no releases.paths.include") end
+            | (.include[] | ":(glob)" + spec), ((.exclude // [])[] | ":(exclude,glob)" + spec)' .tick-it/config.json)"
+          mapfile -t paths <<< "$specs"
+          changed="$(git diff --name-only "$SINCE" HEAD -- "${paths[@]}")"
           if [ -n "$changed" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
       - name: Raise the package's version
         id: package
@@ -241,14 +252,20 @@ jobs:
         run: |
           sed -i -E "s/(\"version\": *)\"[^\"]*\"/\1\"$VERSION\"/" plugin/.claude-plugin/plugin.json
           grep -q "\"version\": *\"$VERSION\"" plugin/.claude-plugin/plugin.json
+      # Tick-it reads the annotation titled tick-it-nothing-to-release as "nothing to release", not as a failure: only that case writes it.
       - name: Refuse when nothing changed or the tag exists
         env:
+          CHANGED: ${{ steps.ships.outputs.changed }}
           RAISED: ${{ steps.package.outputs.raised }}
           VERSION: ${{ steps.package.outputs.version }}
           LAST: ${{ steps.last.outputs.tag }}
         run: |
+          if [ "$CHANGED" != "true" ]; then
+            echo "::notice title=tick-it-nothing-to-release::Nothing that ships changed since $LAST."
+            exit 1
+          fi
           if [ "$RAISED" != "true" ]; then
-            echo "::error::Refused: nothing that ships (src/ without its tests, plugin/, package.json, package-lock.json) changed since $LAST."
+            echo "::error::Refused: something that ships changed since $LAST, but the version was not raised. See the step that raises it."
             exit 1
           fi
           if git rev-parse --verify --quiet "refs/tags/v$VERSION" >/dev/null; then
