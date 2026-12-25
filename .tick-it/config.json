@@ -1,7 +1,11 @@
 {
   "releases": {
     "workflow": "release.yml",
-    "versioned": true
+    "versioned": true,
+    "paths": {
+      "include": ["/src/**", "/plugin/**", "/package.json", "/package-lock.json"],
+      "exclude": ["/src/**/*.test.ts"]
+    }
   },
   "automations": {
     "rules": [

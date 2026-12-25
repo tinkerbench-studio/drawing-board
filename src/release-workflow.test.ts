@@ -1,8 +1,8 @@
 // Holds .github/workflows/release.yml: a pull request changes no version, a merge only publishes a prerelease, and a full release is cut on demand.
 // And every workflow's checkout: pinned to a commit of 7.0.1 or later, whose credentials the release jobs push with.
 // The version steps are run for real, on a throwaway repository, because the tag list, the check for a change and the plugin's version are shell.
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -36,6 +36,46 @@ const folder = () => {
 afterEach(() => {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
+
+const config = read('.tick-it/config.json')
+
+/** A throwaway repository holding this repository's Tick-it config, or the one given. */
+const repository = (tickIt: string | null = config) => {
+  const cwd = folder()
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim()
+  const write = (path: string, text: string) => {
+    mkdirSync(dirname(join(cwd, path)), { recursive: true })
+    writeFileSync(join(cwd, path), text)
+  }
+  const commit = (...paths: string[]) => {
+    const since = git('rev-parse', 'HEAD')
+    for (const path of paths) write(path, since)
+    git('add', '-A')
+    git('commit', '-q', '--allow-empty', '-m', 'change')
+    return since
+  }
+  git('init', '-q')
+  if (tickIt !== null) write('.tick-it/config.json', tickIt)
+  git('add', '-A')
+  git('commit', '-q', '--allow-empty', '-m', 'start')
+  return { cwd, git, commit }
+}
+
+/** Runs a step's script as the runner does, and gives how it ended, what it printed and what it wrote to its outputs. */
+const run = (name: string, step: string, cwd: string, env: Record<string, string>) => {
+  const output = join(folder(), 'output')
+  writeFileSync(output, '')
+  const { status, stdout, stderr } = spawnSync('bash', ['-e', '-c', script(name, step)], {
+    cwd,
+    env: { ...process.env, ...env, GITHUB_OUTPUT: output },
+    encoding: 'utf8',
+  })
+  return { status, printed: stdout + stderr, output: readFileSync(output, 'utf8') }
+}
+
+const nothing = 'tick-it-nothing-to-release'
+const refusal = 'Refuse when nothing changed or the tag exists'
 
 describe('the pull request check', () => {
   it('checks each of the two versions in a step of its own', () => {
@@ -72,6 +112,8 @@ describe('a release on demand', () => {
     const commit = job('dispatch').indexOf('git commit')
     const refusals = [...job('dispatch').matchAll(/::error::Refused/g)].map((m) => m.index)
     expect(refusals).toHaveLength(6)
+    refusals.push(job('dispatch').indexOf(`::notice title=${nothing}::`))
+    expect(refusals.at(-1)).toBeGreaterThan(0)
     for (const at of refusals) expect(at).toBeLessThan(commit)
   })
 
@@ -132,32 +174,93 @@ describe('both', () => {
   })
 
   it.each(['prerelease', 'dispatch'])('%s raises a version only when something that ships changed', (name) => {
-    const cwd = folder()
-    const git = (...args: string[]) =>
-      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim()
+    const { cwd, commit } = repository()
     const changed = (...paths: string[]) => {
-      const since = git('rev-parse', 'HEAD')
-      for (const path of paths) {
-        execFileSync('mkdir', ['-p', dirname(join(cwd, path))])
-        writeFileSync(join(cwd, path), since)
-      }
-      git('add', '-A')
-      git('commit', '-q', '-m', 'change')
-      const output = join(folder(), 'output')
-      writeFileSync(output, '')
-      execFileSync('bash', ['-euo', 'pipefail', '-c', script(name, 'Look for a change to what ships')], { cwd, env: { ...process.env, SINCE: since, GITHUB_OUTPUT: output } })
-      return readFileSync(output, 'utf8').includes('changed=true')
+      const result = run(name, 'Look for a change to what ships', cwd, { SINCE: commit(...paths) })
+      expect(result.status, result.printed).toBe(0)
+      return result.output.includes('changed=true')
     }
-    git('init', '-q')
-    git('commit', '-q', '--allow-empty', '-m', 'start')
-    expect(changed('src/cli.test.ts', 'src/deep/er.test.ts', 'README.md', '.github/workflows/release.yml', 'docs/src/a.ts')).toBe(false)
-    for (const path of ['src/cli.ts', 'plugin/skills/a/SKILL.md', 'package.json', 'package-lock.json']) expect(changed(path), path).toBe(true)
+    expect(changed('src/cli.test.ts', 'src/deep/er.test.ts', 'README.md', '.github/workflows/release.yml', 'docs/src/a.ts', 'docs/plugin/a.md', 'site/package.json')).toBe(false)
+    for (const path of ['src/cli.ts', 'src/deep/er.ts', 'src/fixtures/a.html', 'plugin/skills/a/SKILL.md', 'package.json', 'package-lock.json'])
+      expect(changed(path), path).toBe(true)
     expect(job(name)).toMatch(/id: package\n {8}if: steps\.ships\.outputs\.changed == 'true'/)
+  })
+
+  it.each(['prerelease', 'dispatch'])('%s takes what ships from the Tick-it config', (name) => {
+    // Another list than this repository's: a root pattern, one for any depth, and an exclusion.
+    const { cwd, commit } = repository(JSON.stringify({ releases: { paths: { include: ['/lib/**', '*.md'], exclude: ['/lib/skip/**'] } } }))
+    const changed = (path: string) => run(name, 'Look for a change to what ships', cwd, { SINCE: commit(path) }).output.includes('changed=true')
+    for (const path of ['lib/a.ts', 'README.md', 'docs/deep/a.md']) expect(changed(path), path).toBe(true)
+    for (const path of ['src/cli.ts', 'package.json', 'lib/skip/a.ts', 'docs/lib/a.ts']) expect(changed(path), path).toBe(false)
+  })
+
+  it.each([
+    ['no config file', null],
+    ['no paths', '{ "releases": { "workflow": "release.yml" } }'],
+    ['an empty include', '{ "releases": { "paths": { "include": [], "exclude": ["/a"] } } }'],
+  ])('fails, rather than finding nothing, with %s', (_, tickIt) => {
+    for (const name of ['prerelease', 'dispatch']) {
+      const { cwd, commit } = repository(tickIt)
+      const result = run(name, 'Look for a change to what ships', cwd, { SINCE: commit('src/cli.ts') })
+      expect(result.status, name).not.toBe(0)
+      expect(result.printed).not.toContain(nothing)
+    }
   })
 
   it('puts no expression inside a script', () => {
     for (const name of jobs.keys())
       for (const step of steps(name)) expect(/^ {8}run: ([\s\S]*?)(?=^ {8}\w|(?![\s\S]))/m.exec(step)?.[1] ?? '').not.toContain('${{')
+  })
+})
+
+describe('nothing to release', () => {
+  it('writes the annotation and fails when nothing that ships changed, publishing and tagging nothing', () => {
+    const { cwd, git, commit } = repository()
+    git('tag', 'v0.10.3')
+    const since = git('rev-parse', 'HEAD')
+    commit('README.md', 'src/cli.test.ts')
+    const ships = run('dispatch', 'Look for a change to what ships', cwd, { SINCE: since })
+    expect(ships.status).toBe(0)
+    expect(ships.output).toBe('')
+    const before = [git('rev-parse', 'HEAD'), git('tag', '--list'), git('status', '--porcelain')]
+    // The raise is skipped, so it has no outputs.
+    const result = run('dispatch', refusal, cwd, { CHANGED: '', RAISED: '', VERSION: '', LAST: 'v0.10.3' })
+    expect(result.status).toBe(1)
+    expect(result.printed).toBe(`::notice title=${nothing}::Nothing that ships changed since v0.10.3.\n`)
+    expect([git('rev-parse', 'HEAD'), git('tag', '--list'), git('status', '--porcelain')]).toEqual(before)
+  })
+
+  it('ends the run there: the step is given what the check found, and nothing after it runs on a failure', () => {
+    const all = steps('dispatch')
+    const at = all.findIndex((s) => s.startsWith(`name: ${refusal}\n`))
+    expect(all[at]).toContain('CHANGED: ${{ steps.ships.outputs.changed }}\n')
+    const acting = all.filter((s) => /git (commit|push)|npm publish|gh release create/.test(s))
+    expect(acting).toHaveLength(3)
+    for (const step of acting) expect(all.indexOf(step)).toBeGreaterThan(at)
+    expect(job('dispatch')).not.toMatch(/always\(\)|failure\(\)|cancelled\(\)|continue-on-error/)
+    expect(job('pages')).not.toMatch(/\bif:/)
+  })
+
+  it('is written in that one place only', () => {
+    const all = readdirSync(new URL('../.github/workflows', import.meta.url)).map((file) => read(`.github/workflows/${file}`))
+    expect(all.join('').split(`title=${nothing}`)).toHaveLength(2)
+    expect(script('dispatch', refusal)).toContain(`title=${nothing}`)
+  })
+
+  it.each([
+    ['a run that is not on main', 'Refuse a run that is not on main', { REF: 'refs/heads/other' }],
+    ['a sha that is not main’s head', "Refuse a commit that is not main's head", { SHA: '0'.repeat(40), TESTED: 'HEAD' }],
+    ['a main that moved', "Refuse a commit that is not main's head", { SHA: '', TESTED: '0'.repeat(40) }],
+    ['no full release tag', 'Find the last full release', {}],
+    ['a version that was not raised', refusal, { CHANGED: 'true', RAISED: 'false', VERSION: '', LAST: 'v0.10.3' }],
+    ['a tag that exists', refusal, { CHANGED: 'true', RAISED: 'true', VERSION: '0.10.4', LAST: 'v0.10.3' }],
+  ])('is not written for %s', (_, step, env) => {
+    const { cwd, git } = repository()
+    if ('VERSION' in env && env.VERSION) git('tag', `v${env.VERSION}`)
+    const result = run('dispatch', step, cwd, 'TESTED' in env && env.TESTED === 'HEAD' ? { ...env, TESTED: git('rev-parse', 'HEAD') } : env)
+    expect(result.status, result.printed).toBe(1)
+    expect(result.printed).toContain('::error::Refused')
+    expect(result.printed).not.toContain(nothing)
   })
 })
 
@@ -265,6 +368,12 @@ describe('the README', () => {
     const releasing = read('README.md').split('\n### Releasing\n')[1]?.split('\n## ')[0] ?? ''
     for (const words of ['A pull request leaves both versions as they are', 'A merge publishes a prerelease', 'A release is cut on demand', '`main` keeps the last full release'])
       expect(releasing).toContain(words)
+  })
+
+  it('says where what ships is listed, and does not list it again', () => {
+    const releasing = read('README.md').split('\n### Releasing\n')[1]?.split('\n## ')[0] ?? ''
+    expect(releasing).toContain('What ships is listed in `releases.paths` of `.tick-it/config.json`')
+    expect(releasing).not.toMatch(/package-lock\.json|test files aside/)
   })
 
   it('describes one released version, and no two separate ones', () => {
