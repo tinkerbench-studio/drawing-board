@@ -176,7 +176,10 @@ describe('dependency code runs apart from the tokens', () => {
   const privileged = /: write\b|write-all|secrets|^ {4}environment:/m
 
   it('only the publishing jobs and the site deployment hold a write token or a secret', () => {
-    expect(header).toContain('\npermissions:\n  contents: read\n')
+    // What is set for the whole workflow reaches every job: the whole permissions block, and no variable or secret.
+    expect(code(header)).toContain('\npermissions:\n  contents: read\n\n')
+    expect(code(header)).not.toMatch(privileged)
+    expect(code(header)).not.toMatch(/^env:/m)
     expect([...jobs.keys()].filter((name) => privileged.test(code(job(name))))).toEqual(['prerelease', 'dispatch', 'pages'])
   })
 
@@ -188,6 +191,7 @@ describe('dependency code runs apart from the tokens', () => {
 
   it.each(['prerelease', 'dispatch'])('%s runs nothing from node_modules', (name) => {
     const commands = [...code(job(name)).matchAll(/\b(?:npm|npx|node|yarn|pnpm) .*$/gm)].map((m) => m[0])
+    expect(code(job(name))).not.toContain('node_modules')
     expect(commands).toHaveLength(1)
     expect(commands[0]).toMatch(/^npm publish --ignore-scripts\b/)
     expect([...job(name).matchAll(/uses: (\S+)@/g)].map((m) => m[1])).toEqual([

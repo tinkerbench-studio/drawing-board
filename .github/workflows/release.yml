@@ -29,7 +29,7 @@ on:
 permissions:
   contents: read
 
-# Merges and releases run one at a time, the whole run, tests included, so prerelease numbers do not clash. `queue: max` keeps every run that waits: by
+# Merges and releases run one at a time, the whole run, tests included, so prerelease numbers do not clash. `queue: max` keeps up to 100 runs waiting: by
 # default a third one cancels the one waiting. A pull request's run is in a group of its own.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('release-version-{0}', github.run_id) || 'release' }}
