@@ -355,8 +355,9 @@ Every refresh writes the snapshot's record of the canvas it read, in this order:
 - `files` is how many files the canvas holds, counted as in "The canvas's 512 files" below.
   `canvasBoards` is how many of them are boards, on every page. `unread` names the installed design
   systems whose files were not read, so `files` is a lower bound; it is left out when there are none.
-- `boards` lists the boards on the canvas that the snapshot holds a meta file for, sorted. A partial
-  refresh leaves out the boards it did not add, so its diff does not name another change's boards.
+- `boards` lists the boards on the canvas, outside prototype pages, that the snapshot holds a meta
+  file for, sorted. A partial refresh leaves out the boards it did not add, so its diff does not name
+  another change's boards.
 - `designSystems` is each design system installed on the canvas (`designSystems` in `canvas.json`),
   namespace to version.
 

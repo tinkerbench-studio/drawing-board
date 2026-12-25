@@ -188,7 +188,7 @@ describe('the record, artifact.json', () => {
     expect(partial.stdout).toContain('On the canvas but not in the snapshot, and not named: D.dc.html. A full refresh adds them.')
     expect(partial.stdout).not.toContain('Proto.dc.html')
     // D is on the canvas but is another change's board: not in this record, so check says nothing of it
-    expect(record(dir)).toMatchObject({ version: 'v2', fullVersion: 'v1', canvasBoards: 6, boards: ['A.dc.html', 'B.dc.html', 'C.dc.html', 'E.dc.html'] })
+    expect(record(dir)).toMatchObject({ version: 'v2', fullVersion: 'v1', files: 8, canvasBoards: 6, boards: ['A.dc.html', 'B.dc.html', 'C.dc.html', 'E.dc.html'] })
     const check = run(dir, ['check'])
     expect(check.status).toBe(1)
     expect(check.stderr).not.toContain('D.dc.html')
