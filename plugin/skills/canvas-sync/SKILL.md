@@ -145,7 +145,9 @@ with no refresh after it is unfinished work, whatever the ticket.
   partial refresh names the boards on the canvas it did not add; leave them to a full refresh.
 - **A refresh writes the record**, `artifact.json`: the canvas, the version read, the last full
   refresh's version, the files in use, the boards and the design systems installed. Commit it with
-  the rest; never edit it by hand.
+  the rest; never edit it by hand. After a partial refresh it lists only the boards the snapshot
+  holds, so a board the canvas has and the snapshot lacks is not a finding against a change that did
+  not design it.
 - **Refresh first, then design.** If the snapshot is older than the canvas before you start on a
   board, refresh it first, so differences you did not make are seen now, not found later.
 - **A failing check after a refresh is the work.** Decide from the table above whether the code or

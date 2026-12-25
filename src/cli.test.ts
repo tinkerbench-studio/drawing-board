@@ -187,10 +187,11 @@ describe('the record, artifact.json', () => {
     const partial = run(dir, ['snapshot', '--from', from, '--version', 'v2', '--boards', 'A.dc.html,E.dc.html'])
     expect(partial.stdout).toContain('On the canvas but not in the snapshot, and not named: D.dc.html. A full refresh adds them.')
     expect(partial.stdout).not.toContain('Proto.dc.html')
-    expect(record(dir)).toMatchObject({ version: 'v2', fullVersion: 'v1', boards: ['A.dc.html', 'B.dc.html', 'C.dc.html', 'D.dc.html', 'E.dc.html'] })
+    // D is on the canvas but is another change's board: not in this record, so check says nothing of it
+    expect(record(dir)).toMatchObject({ version: 'v2', fullVersion: 'v1', files: 8, canvasBoards: 6, boards: ['A.dc.html', 'B.dc.html', 'C.dc.html', 'E.dc.html'] })
     const check = run(dir, ['check'])
     expect(check.status).toBe(1)
-    expect(check.stderr).toContain('warning: D.dc.html is on the canvas (artifact.json) but has no meta file: a full refresh adds it.')
+    expect(check.stderr).not.toContain('D.dc.html')
   })
 
   it('leaves out the full version after a partial refresh of an old record, and an old record still checks', () => {

@@ -355,7 +355,9 @@ Every refresh writes the snapshot's record of the canvas it read, in this order:
 - `files` is how many files the canvas holds, counted as in "The canvas's 512 files" below.
   `canvasBoards` is how many of them are boards, on every page. `unread` names the installed design
   systems whose files were not read, so `files` is a lower bound; it is left out when there are none.
-- `boards` lists the boards on the canvas, outside prototype pages, sorted.
+- `boards` lists the boards on the canvas, outside prototype pages, that the snapshot holds a meta
+  file for, sorted. A partial refresh leaves out the boards it did not add, so its diff does not name
+  another change's boards.
 - `designSystems` is each design system installed on the canvas (`designSystems` in `canvas.json`),
   namespace to version.
 
@@ -425,8 +427,8 @@ are free (16 by default) or the canvas is full. Warnings are their own channel: 
 problems or the in-step line, each starting `warning: `, on stderr, and they never change the exit
 code. `check` also warns about:
 
-- boards `artifact.json` lists that have no meta file (a partial refresh does not add them; a full one
-  does);
+- boards `artifact.json` lists that have no meta file (one deleted by hand, or a record written by an
+  earlier release, which listed the whole canvas);
 - each design system in the `designSystems` setting whose recorded version is missing or different
   ("installed 2, expected 3: install it again on the canvas, then refresh");
 - a board mapped `none` that a story names (by its file name, or its name beside the word "board"), or
