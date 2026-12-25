@@ -192,7 +192,7 @@ export const recordProblems = (record: ArtifactRecord, canvas: { id: string; art
   return problems
 }
 
-/** The boards the record lists as on the canvas that have no meta file: a partial refresh does not add them. */
+/** The boards the record lists that have no meta file: one deleted by hand, or a record from an earlier release, which listed the whole canvas. */
 export const missingBoardWarnings = (record: ArtifactRecord, metaFiles: readonly string[]): string[] => {
   const have = new Set(metaFiles)
   const missing = (record.boards ?? []).filter(file => !have.has(file))

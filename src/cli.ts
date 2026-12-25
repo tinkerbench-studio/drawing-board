@@ -46,8 +46,10 @@ const snapshot = (config: Config, argv: readonly string[]) => {
   const before = new Map(p.metas().map(m => [m.file, m]))
   const snap = buildSnapshot({ canvas, tokensText, version, map, read, previous: f => before.get(f), only, tokens, existing: [...before.values()], prototype: config.prototypePages })
   const onCanvas = boardsOf(canvas, config.prototypePages).map(b => b.file)
+  // Only the boards the snapshot holds: a partial refresh of a shared canvas must not record the boards other changes published.
+  const held = new Set(snap.metas.map(m => m.file))
   const count = countCanvasFiles(canvas, config.tokens, readFiles(from))
-  const record = recordOf({ canvas: config.canvas.id, artifact: config.artifact, version, full: only === undefined, previous: p.record(), files: count, boards: onCanvas, designSystems: designSystemsOf(canvas) })
+  const record = recordOf({ canvas: config.canvas.id, artifact: config.artifact, version, full: only === undefined, previous: p.record(), files: count, boards: onCanvas.filter(f => held.has(f)), designSystems: designSystemsOf(canvas) })
   const runtime = join(from, 'artifact-type/dc-runtime.js')
   if (only === undefined && !existsSync(runtime)) throw new SnapshotError(`${runtime} was not read: boards render offline only with the canvas runtime.`)
   // The snapshot is only touched once everything above has been read, so a refusal there leaves the old one.
