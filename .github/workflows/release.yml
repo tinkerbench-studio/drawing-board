@@ -29,6 +29,13 @@ on:
 permissions:
   contents: read
 
+# Merges and releases run one at a time, the whole run, tests included, so prerelease numbers do not clash. `queue: max` keeps every run that waits: by
+# default a third one cancels the one waiting. A pull request's run is in a group of its own.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('release-version-{0}', github.run_id) || 'release' }}
+  queue: max
+  cancel-in-progress: false
+
 jobs:
   # A pull request that changes the version in either file fails, so a raise cannot clash with main.
   version:
@@ -50,16 +57,37 @@ jobs:
     if: github.event_name != 'pull_request'
     uses: ./.github/workflows/ci.yml
 
+  # The only job here that runs dependency code on the way to a publish, so it holds no write token and no secret, and the jobs that do hold them
+  # install nothing: they publish the dist/ it uploads. It builds the pushed or dispatched commit; the version is not part of dist/.
+  # The publishing jobs need Node 24: the npm 10 of Node 22 runs `prepare` when it publishes a folder, --ignore-scripts or not.
+  build:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+          # A run of all the jobs again replaces it.
+          overwrite: true
+
   # Merged to main: when the merge changed something that ships, publish <next patch of the last full release>-pre.<n>. The version is committed on
   # top of the merge and only its tag is pushed, so main keeps the last full release's version. npm gets it under the dist-tag pre, never latest.
   prerelease:
     if: github.event_name == 'push'
-    needs: test
+    needs: [test, build]
     runs-on: ubuntu-latest
-    # One run at a time, so the numbers of the prereleases do not clash.
-    concurrency:
-      group: release
-      cancel-in-progress: false
     permissions:
       contents: write
       packages: write
@@ -106,8 +134,12 @@ jobs:
         run: |
           sed -i -E "s/(\"version\": *)\"[^\"]*\"/\1\"$VERSION\"/" plugin/.claude-plugin/plugin.json
           grep -q "\"version\": *\"$VERSION\"" plugin/.claude-plugin/plugin.json
-      - run: npm ci
+      - name: Take the built package
         if: steps.package.outputs.raised == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+          path: dist
       - name: Commit on the merge, tag v<version>-pre.<n> and push the tag
         if: steps.package.outputs.raised == 'true'
         env:
@@ -120,7 +152,7 @@ jobs:
           git push origin "refs/tags/v$VERSION"
       - name: Publish under the dist-tag pre
         if: steps.package.outputs.raised == 'true'
-        run: npm publish --tag pre
+        run: npm publish --ignore-scripts --tag pre
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Release it as a prerelease
@@ -135,12 +167,8 @@ jobs:
   dispatch:
     name: Release on demand
     if: github.event_name == 'workflow_dispatch'
-    needs: test
+    needs: [test, build]
     runs-on: ubuntu-latest
-    # The same group as the prerelease job: a release and a merge's job never run together.
-    concurrency:
-      group: release
-      cancel-in-progress: false
     permissions:
       contents: write
       packages: write
@@ -227,7 +255,11 @@ jobs:
             echo "::error::Refused: the tag v$VERSION already exists."
             exit 1
           fi
-      - run: npm ci
+      - name: Take the built package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+          path: dist
       - name: Commit the raise to main
         env:
           VERSION: ${{ steps.package.outputs.version }}
@@ -238,7 +270,7 @@ jobs:
           git push origin HEAD:main
       # Before the GitHub release, which Tick-it hears as the release being out: a failed publish leaves the held tickets held.
       - name: Publish
-        run: npm publish
+        run: npm publish --ignore-scripts
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Tag v<version> and release it

@@ -693,6 +693,10 @@ process as the tick-it mod's. All of it is `.github/workflows/release.yml`.
    `v<version>` and cuts the GitHub release. It refuses, changing nothing, when `main` has moved since it was asked or nothing that ships was changed since the
    last release. After `v0.9.0`, `v0.9.1-pre.1` and `v0.9.1-pre.2`, part `patch` releases `0.9.1` and part `minor` releases `0.10.0`.
 
+Merges and releases run one at a time, the whole run, and every run that waits is kept (`queue: max`). Dependency code runs only where there is no
+write token and no secret: a `build` job makes `dist/`, and the `prerelease` and `dispatch` jobs install nothing and publish that `dist/` with
+`--ignore-scripts`.
+
 The package and the plugin are released under one version, the tag's: the release writes the package's version into `plugin.json`. The part is the
 package's. A change to test files alone makes no tag.
 

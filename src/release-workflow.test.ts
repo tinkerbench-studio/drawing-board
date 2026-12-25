@@ -50,7 +50,7 @@ describe('a merge', () => {
   })
 
   it('publishes under pre and releases a prerelease that is not the latest', () => {
-    expect([...job('prerelease').matchAll(/npm publish.*/g)].map((m) => m[0])).toEqual(['npm publish --tag pre'])
+    expect([...job('prerelease').matchAll(/npm publish.*/g)].map((m) => m[0])).toEqual(['npm publish --ignore-scripts --tag pre'])
     expect(job('prerelease')).toMatch(/gh release create .* --prerelease --latest=false/)
   })
 
@@ -76,16 +76,15 @@ describe('a release on demand', () => {
   })
 
   it('pushes main, then publishes, then releases, so a failed publish leaves no release', () => {
-    const at = ['git push origin HEAD:main', 'run: npm publish\n', 'gh release create'].map((words) => job('dispatch').indexOf(words))
+    const at = ['git push origin HEAD:main', 'run: npm publish --ignore-scripts\n', 'gh release create'].map((words) => job('dispatch').indexOf(words))
     expect(at.every((n) => n > 0)).toBe(true)
     expect(at).toEqual([...at].sort((a, b) => a - b))
   })
 })
 
 describe('both', () => {
-  it.each(['prerelease', 'dispatch'])('%s waits for the tests and runs one at a time', (name) => {
-    expect(job(name)).toContain('needs: test')
-    expect(job(name)).toMatch(/concurrency:\n {6}group: release\n {6}cancel-in-progress: false/)
+  it.each(['prerelease', 'dispatch'])('%s waits for the tests and the build', (name) => {
+    expect(job(name)).toContain('\n    needs: [test, build]\n')
   })
 
   it.each(['prerelease', 'dispatch'])('%s raises from the last full release, whatever prereleases there are', (name) => {
@@ -159,6 +158,76 @@ describe('both', () => {
   it('puts no expression inside a script', () => {
     for (const name of jobs.keys())
       for (const step of steps(name)) expect(/^ {8}run: ([\s\S]*?)(?=^ {8}\w|(?![\s\S]))/m.exec(step)?.[1] ?? '').not.toContain('${{')
+  })
+})
+
+describe('the queue', () => {
+  it('runs merges and releases one behind another, and cancels none that waits', () => {
+    expect(header).toContain(
+      "\nconcurrency:\n  group: ${{ github.event_name == 'pull_request' && format('release-version-{0}', github.run_id) || 'release' }}\n  queue: max\n  cancel-in-progress: false\n",
+    )
+    // A job's own group would keep one waiting job only, and one named `release` would wait for its own run.
+    expect(body).not.toContain('concurrency:')
+  })
+})
+
+describe('dependency code runs apart from the tokens', () => {
+  const code = (text: string) => text.replace(/^ *#.*\n/gm, '')
+  const privileged = /: write\b|write-all|secrets|^ {4}environment:/m
+
+  it('only the publishing jobs and the site deployment hold a write token or a secret', () => {
+    expect(header).toContain('\npermissions:\n  contents: read\n')
+    expect([...jobs.keys()].filter((name) => privileged.test(code(job(name))))).toEqual(['prerelease', 'dispatch', 'pages'])
+  })
+
+  it('the job that installs and builds has only the read token and keeps no credentials', () => {
+    expect(code(job('build'))).not.toMatch(/permissions:|environment:|secrets|token|env:/i)
+    expect(job('build')).toContain('persist-credentials: false\n')
+    expect([...code(job('build')).matchAll(/run: (.*)$/gm)].map((m) => m[1])).toEqual(['npm ci --ignore-scripts', 'npm run build'])
+  })
+
+  it.each(['prerelease', 'dispatch'])('%s runs nothing from node_modules', (name) => {
+    const commands = [...code(job(name)).matchAll(/\b(?:npm|npx|node|yarn|pnpm) .*$/gm)].map((m) => m[0])
+    expect(commands).toHaveLength(1)
+    expect(commands[0]).toMatch(/^npm publish --ignore-scripts\b/)
+    expect([...job(name).matchAll(/uses: (\S+)@/g)].map((m) => m[1])).toEqual([
+      'actions/checkout',
+      'actions/setup-node',
+      'tinkerbench-studio/github-actions/version-raise',
+      'actions/download-artifact',
+    ])
+  })
+
+  // With nothing installed, `prepare` would fail the publish, and npm 10 runs it even with --ignore-scripts.
+  it.each(['prerelease', 'dispatch'])('%s publishes with an npm that runs no script', (name) => {
+    expect(job(name)).toMatch(/uses: actions\/setup-node@.*\n {8}with:\n {10}node-version: 24\n/)
+  })
+
+  it('publishes what the build job uploaded, taken before anything is committed', () => {
+    expect(job('build')).toMatch(/uses: actions\/upload-artifact@[0-9a-f]{40} .*\n {8}with:\n {10}name: dist\n {10}path: dist\n {10}if-no-files-found: error\n/)
+    for (const name of ['prerelease', 'dispatch']) {
+      expect(job(name)).toMatch(/uses: actions\/download-artifact@[0-9a-f]{40} .*\n {8}with:\n {10}name: dist\n {10}path: dist\n/)
+      expect(job(name).indexOf('actions/download-artifact@')).toBeLessThan(job(name).indexOf('git commit'))
+    }
+  })
+
+  // The tests and the site are other workflows, called from here: what they install must be as bare of tokens.
+  it('the tests are called with no write token and no secret', () => {
+    expect(code(job('test'))).not.toMatch(/permissions:|secrets/)
+    const ci = code(read('.github/workflows/ci.yml'))
+    expect(ci).toContain('\npermissions:\n  contents: read\n')
+    expect(ci).not.toMatch(privileged)
+  })
+
+  it('the site is built with the read token, and only deployed with a write token', () => {
+    expect(code(job('pages'))).not.toContain('secrets')
+    const [top = '', rest = ''] = code(read('.github/workflows/pages.yml')).split(/^jobs:\n/m)
+    expect(top).toContain('\npermissions:\n  contents: read\n')
+    expect(top).not.toMatch(privileged)
+    const [build = '', deploy = ''] = rest.split(/^ {2}deploy:\n/m)
+    expect(build).not.toMatch(/permissions:|environment:|secrets/)
+    expect(deploy).not.toMatch(/\brun:/)
+    expect([...deploy.matchAll(/uses: (\S+)@/g)].map((m) => m[1])).toEqual(['actions/deploy-pages'])
   })
 })
 
