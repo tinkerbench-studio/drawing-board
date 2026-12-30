@@ -1,5 +1,6 @@
 // `drawing-board render-check`: draws each named board's committed copy and its stories at a desktop width and at 390 px
-// and measures what can be measured: sideways scroll and small targets here, contrast and labels with axe-core. A render
+// and measures what can be measured: sideways scroll, small targets and clipped text here, contrast and labels with
+// axe-core. A render
 // that fails is reported as not checked. What is asked and printed is in render-check.ts.
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -68,6 +69,92 @@ const measure = async ({ min, rules }: { min: number; rules: string[] }): Promis
     const largest = boxes.reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a))
     findings.push({ kind: 'target', detail: `${describe(el)} is ${Math.round(largest.width)}×${Math.round(largest.height)}` })
   }
+
+  // Text cut off by an element that hides its overflow. Each line of text is followed out through the boxes around it,
+  // as far as each of them shows it; the page itself is last, when `html` or `body` hides what runs off its side.
+  const clips = (overflow: string) => overflow === 'hidden' || overflow === 'clip'
+  const scrolls = (overflow: string) => overflow === 'auto' || overflow === 'scroll'
+  const outer = (el: Element) => el.assignedSlot ?? above(el)
+  // Whether an absolute or fixed element is placed in this one, and so is clipped by it.
+  const places = (s: CSSStyleDeclaration, position: string) =>
+    (position === 'absolute' && s.position !== 'static') || s.transform !== 'none' || s.filter !== 'none' || s.perspective !== 'none' || /paint|layout|strict|content/.test(s.contain)
+  const pageStops = [root, document.body].find(el => clips(getComputedStyle(el).overflowX))
+  // Per box: whether it shows any of its text, and whether it cuts any of it off.
+  const boxes = new Map<Element, { seen: boolean; cut: boolean }>()
+  const note = (box: Element, seen: boolean, cut: boolean) => {
+    const known = boxes.get(box)
+    boxes.set(box, { seen: seen || (known?.seen ?? false), cut: cut || (known?.cut ?? false) })
+  }
+  type Line = { left: number; right: number; top: number; bottom: number }
+  const follow = (start: Element, lines: Line[]) => {
+    // The block the text is laid out in, whose `text-overflow` shortens it.
+    let block: Element | null = start
+    while (block && /^(inline|contents)$/.test(getComputedStyle(block).display)) block = outer(block)
+    const passed: { box: Element; seen: boolean; cut: boolean }[] = []
+    let escaping: string | undefined
+    for (let el: Element | null = start; el && el !== root && el !== document.body; el = outer(el)) {
+      const s = getComputedStyle(el)
+      if (escaping !== undefined && !places(s, escaping)) continue
+      escaping = s.position === 'absolute' || s.position === 'fixed' ? s.position : undefined
+      if (s.display === 'inline' || s.display === 'contents') continue
+      const x = clips(s.overflowX)
+      const y = clips(s.overflowY)
+      if (!x && !y && !scrolls(s.overflowX) && !scrolls(s.overflowY)) continue
+      const r = el.getBoundingClientRect()
+      // A box of 1px or less is how text is hidden from sight but kept for screen readers.
+      if ((x || y) && (r.width <= 1 || r.height <= 1)) return
+      const box = { left: r.left + parseFloat(s.borderLeftWidth), right: r.right - parseFloat(s.borderRightWidth), top: r.top + parseFloat(s.borderTopWidth), bottom: r.bottom - parseFloat(s.borderBottomWidth) }
+      // Scrolled to where it can be seen, as near as the box's own scrolling brings it.
+      const into = (from: number, to: number, min: number, max: number) => Math.max(min - from, Math.min(0, max - to))
+      lines = lines.map(line => {
+        const dx = scrolls(s.overflowX) ? into(line.left, line.right, box.left, box.right) : 0
+        const dy = scrolls(s.overflowY) ? into(line.top, line.bottom, box.top, box.bottom) : 0
+        const moved = { left: line.left + dx, right: line.right + dx, top: line.top + dy, bottom: line.bottom + dy }
+        // What is longer than the box is seen a part at a time.
+        if (scrolls(s.overflowX)) Object.assign(moved, { left: Math.max(moved.left, box.left), right: Math.min(moved.right, box.right) })
+        if (scrolls(s.overflowY)) Object.assign(moved, { top: Math.max(moved.top, box.top), bottom: Math.min(moved.bottom, box.bottom) })
+        return moved
+      })
+      if (!x && !y) continue
+      // A line may be a little taller than its line box, so a sliver over the top or bottom is not a cut.
+      const slack = (line: Line) => Math.max(2, (line.bottom - line.top) * 0.2)
+      const overX = (line: Line) => x && (line.left < box.left - 1 || line.right > box.right + 1)
+      const overY = (line: Line) => y && (line.top < box.top - slack(line) || line.bottom > box.bottom + slack(line))
+      // An ellipsis, on one line or after so many, says the text is shortened on purpose.
+      const ellipsis = el === block && s.textOverflow !== 'clip'
+      const clamped = s.webkitLineClamp !== 'none'
+      const shows = (line: Line) => (!x || (line.right > box.left && line.left < box.right)) && (!y || (line.bottom > box.top && line.top < box.bottom))
+      passed.push({ box: el, seen: lines.some(shows), cut: lines.some(line => (overX(line) && !ellipsis) || (overY(line) && !clamped)) })
+      // Further out, only what this box shows of the text can be cut.
+      lines = lines.filter(shows).map(line => ({
+        left: x ? Math.max(line.left, box.left) : line.left,
+        right: x ? Math.min(line.right, box.right) : line.right,
+        top: y ? Math.max(line.top, box.top) : line.top,
+        bottom: y ? Math.min(line.bottom, box.bottom) : line.bottom,
+      }))
+    }
+    for (const { box, seen, cut } of passed) note(box, seen, cut)
+    if (pageStops) {
+      // Text wholly off the page, such as a closed drawer or a skip link, is put there on purpose.
+      const on = lines.filter(line => line.right > 0 && line.left < root.clientWidth)
+      note(pageStops, on.length > 0, on.some(line => line.left < -1 || line.right > root.clientWidth + 1))
+    }
+  }
+  const range = document.createRange()
+  for (const el of [document.body, ...elements]) {
+    for (const node of [...(el.shadowRoot?.childNodes ?? []), ...el.childNodes]) {
+      if (node.nodeType !== Node.TEXT_NODE || node.textContent!.trim() === '') continue
+      const parent = (node as Text).assignedSlot ?? node.parentElement ?? el
+      // `checkVisibility` asks for a box, which a slot and anything else `display: contents` has not.
+      let boxed: Element = parent
+      while (getComputedStyle(boxed).display === 'contents' && outer(boxed)) boxed = outer(boxed)!
+      if (!boxed.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue
+      range.selectNodeContents(node)
+      const lines = [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0)
+      if (lines.length > 0) follow(parent, lines.map(({ left, right, top, bottom }) => ({ left, right, top, bottom })))
+    }
+  }
+  for (const [box, { seen, cut }] of boxes) if (seen && cut) findings.push({ kind: 'clipped', detail: describe(box) })
 
   type Node_ = { target: unknown[]; any: { data?: { contrastRatio?: number; expectedContrastRatio?: string; messageKey?: string } }[] }
   type Result = { id: string; help: string; nodes: Node_[] }
