@@ -1,7 +1,7 @@
 // required-pictures' `unchanged`: what compare-pictures found the same. The first tests give recordComparisons the
 // pairs themselves; the last runs both commands on real pictures, and needs a Chromium as pictures-run.test.ts does.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -160,6 +160,10 @@ describe.skipIf(chromium === undefined)('compare-pictures then required-pictures
     const compared = run(dir, ['compare-pictures', 'before', 'after', 'out', '--from-x', '60'])
     expect(compared.stderr).toBe('')
     expect(compared.status).toBe(0)
+    // The identical pair has no image and no line: it is only counted. The others each have both.
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['home-dark-before-after.png', 'home-phone-before-after.png', 'story-ui-plain-dark-before-after.png'])
+    expect(compared.stdout).not.toContain('story-ui-card-dark')
+    expect(compared.stdout).toContain('1 identical picture: no before/after image written')
     const required = () => JSON.parse(run(dir, ['required-pictures'], CHANGED.join('\n')).stdout).required as { name: string; unchanged?: true }[]
     expect(required().filter(r => r.unchanged).map(r => r.name)).toEqual(['story-ui-card-dark'])
     // A later run that fails before it looks at any pair still leaves no earlier answer for the names it was given.

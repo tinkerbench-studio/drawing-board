@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { changeNote, compareFile, compareOptions, pairPictures, storybookBase, storyIds, storyShotOptions, storyUrl, storyVariants } from './pictures.ts'
@@ -44,6 +45,13 @@ describe('compare-pictures', () => {
     expect(compareOptions(['a', 'b', 'out', '--from-x', '240', '--left', 'BOARD', '--right', 'STORY'])).toEqual({ before: 'a', after: 'b', out: 'out', fromX: 240, left: 'BOARD', right: 'STORY' })
     expect(() => compareOptions(['a', 'b'])).toThrow(/Usage/)
     expect(() => compareOptions(['a', 'b', 'out', '--from-x', '-1'])).toThrow(/--from-x/)
+  })
+
+  it('is documented as writing no image for an identical pair, so nobody moves one out by hand', () => {
+    const doc = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\s+/g, ' ')
+    expect(doc('README.md')).toContain('A pair that is identical, pixel for pixel, gets no image')
+    expect(doc('plugin/skills/ux-picture/SKILL.md')).toContain('a pair that is identical gets no image')
+    expect(doc('plugin/templates/drawing-board.md')).toContain('an identical pair gets no image')
   })
 
   it('says no visible change, or how many regions changed', () => {
