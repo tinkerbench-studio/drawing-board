@@ -52,10 +52,23 @@ describe.skipIf(chromium === undefined)('compare-pictures in Chromium', () => {
     const before = await pictures({ 'same.png': top, 'page.png': `${top}<p style="margin:20px">Paris</p>`, 'gone.png': top })
     const after = await pictures({ 'same.png': top, 'page.png': `${top}<p style="margin:20px">Lisbon, for three nights</p>` })
     const out = join(mkdtempSync(join(tmpdir(), 'drawing-board-out-')), 'compared')
-    const found = await comparePictures({ before, after, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
+    // What an earlier run left: the image of a pair that is identical now goes, and one for no pair of this run stays.
+    mkdirSync(out)
+    writeFileSync(join(out, 'same-before-after.png'), 'from an earlier run')
+    writeFileSync(join(out, 'gone-before-after.png'), 'from an earlier run')
+    const logged: string[] = []
+    const log = console.log
+    console.log = (line: string) => void logged.push(line)
+    let found: Record<string, number>
+    try {
+      found = await comparePictures({ before, after, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
+    } finally {
+      console.log = log
+    }
     expect(found['same.png']).toBe(0)
     expect(found['page.png']).toBeGreaterThan(0)
-    expect(readdirSync(out).sort()).toEqual(['page-before-after.png', 'same-before-after.png'])
+    expect(readdirSync(out).sort()).toEqual(['gone-before-after.png', 'page-before-after.png'])
+    expect(logged).toEqual([expect.stringMatching(/^page-before-after\.png: \d+ regions? changed/), '1 identical picture: no before/after image written'])
   })
 
   it('outlines a plain background colour that changed across the whole width', { timeout: 60000 }, async () => {
