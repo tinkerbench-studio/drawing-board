@@ -213,11 +213,13 @@ Checked 4 of 4 renders: 5 findings.
   drawn for a wide screen will scroll at 390 px. A page whose `html` or `body` hides or clips horizontal overflow
   does not scroll; the text it cuts off is reported as clipped text.
 - **Clipped text**: text that runs past an element whose `overflow` is `hidden` or `clip`, open shadow roots included.
-  The element named is the one that cuts it off (`html` or `body` for text off the side of the page). Left out: text
+  The element named is the one that cuts it off (`html` or `body` for text past the window, to the side or below, that
+  their `overflow` keeps from being scrolled to). Left out: text
   shortened with `text-overflow: ellipsis` or a line clamp, text in a box 1 px or smaller (text for screen readers),
   an element or page none of whose text shows (`text-indent: -9999px`, a skip link), and what a box that scrolls can
-  bring into view. A slide or drawer parked outside a clipping box that shows other text is reported; one hidden with
-  `visibility: hidden` is not.
+  bring into view. A slide or drawer parked outside a clipping box inside the page is reported when the box shows other
+  text, and so is one parked below a page that cannot scroll; one wholly off a side or the top of the page, or hidden
+  with `visibility: hidden`, is not.
 - **Targets**: links, buttons, form controls, `summary`, `[onclick]` and the matching ARIA roles that are under 44 px
   wide or high, open shadow roots included. A control's `<label>` counts as part of it. Disabled controls, links inside a line of text and things
   1 px or smaller (text for screen readers) are left out.

@@ -70,14 +70,18 @@ const measure = async ({ min, rules }: { min: number; rules: string[] }): Promis
   }
 
   // Text cut off by an element that hides its overflow. Each line of text is followed out through the boxes around it,
-  // as far as each of them shows it; the page itself is last, when `html` or `body` hides what runs off its side.
+  // as far as each of them shows it; the page itself is last, when what `html` or `body` hides cannot be scrolled to.
   const clips = (overflow: string) => overflow === 'hidden' || overflow === 'clip'
   const scrolls = (overflow: string) => overflow === 'auto' || overflow === 'scroll'
   const outer = (el: Element) => el.assignedSlot ?? above(el)
   // Whether an absolute or fixed element is placed in this one, and so is clipped by it.
   const places = (s: CSSStyleDeclaration, position: string) =>
-    (position === 'absolute' && s.position !== 'static') || s.transform !== 'none' || s.filter !== 'none' || s.perspective !== 'none' || /paint|layout|strict|content/.test(s.contain)
-  const pageStops = [root, document.body].find(el => clips(getComputedStyle(el).overflowX))
+    (position === 'absolute' && s.position !== 'static') || [s.transform, s.translate, s.rotate, s.scale, s.filter, s.perspective].some(v => v !== 'none') || /transform|translate|rotate|scale|filter|perspective/.test(s.willChange) || /paint|layout|strict|content/.test(s.contain)
+  // The window takes its overflow from `html`, or from `body` when `html` sets none; a `body` that does not give it away is a box like any other.
+  const rootStyle = getComputedStyle(root)
+  const bodyGives = rootStyle.overflowX === 'visible' && rootStyle.overflowY === 'visible'
+  const viewport = bodyGives ? document.body : root
+  const page = getComputedStyle(viewport)
   // Per box: whether it shows any of its text, and whether it cuts any of it off.
   const boxes = new Map<Element, { seen: boolean; cut: boolean }>()
   const note = (box: Element, seen: boolean, cut: boolean) => {
@@ -86,16 +90,18 @@ const measure = async ({ min, rules }: { min: number; rules: string[] }): Promis
   }
   type Line = { left: number; right: number; top: number; bottom: number }
   const follow = (start: Element, lines: Line[]) => {
-    // The block the text is laid out in, whose `text-overflow` shortens it.
-    let block: Element | null = start
-    while (block && /^(inline|contents)$/.test(getComputedStyle(block).display)) block = outer(block)
+    // Whether only inline boxes lie between the text and this one, whose `text-overflow` then shortens it.
+    let inLine = true
     const passed: { box: Element; seen: boolean; cut: boolean }[] = []
     let escaping: string | undefined
-    for (let el: Element | null = start; el && el !== root && el !== document.body; el = outer(el)) {
+    for (let el: Element | null = start; el && el !== root && !(el === document.body && bodyGives); el = outer(el)) {
       const s = getComputedStyle(el)
+      const ownLine = inLine
+      inLine &&= /^(inline|contents)/.test(s.display)
       if (escaping !== undefined && !places(s, escaping)) continue
       escaping = s.position === 'absolute' || s.position === 'fixed' ? s.position : undefined
-      if (s.display === 'inline' || s.display === 'contents') continue
+      // An inline box cuts nothing off, save an `<svg>`, which is a picture of its own size.
+      if ((s.display === 'inline' && !(el instanceof SVGSVGElement)) || s.display === 'contents') continue
       const x = clips(s.overflowX)
       const y = clips(s.overflowY)
       if (!x && !y && !scrolls(s.overflowX) && !scrolls(s.overflowY)) continue
@@ -120,8 +126,9 @@ const measure = async ({ min, rules }: { min: number; rules: string[] }): Promis
       const overX = (line: Line) => x && (line.left < box.left - 1 || line.right > box.right + 1)
       const overY = (line: Line) => y && (line.top < box.top - slack(line) || line.bottom > box.bottom + slack(line))
       // An ellipsis, on one line or after so many, says the text is shortened on purpose.
-      const ellipsis = el === block && s.textOverflow !== 'clip'
-      const clamped = s.webkitLineClamp !== 'none'
+      const ellipsis = ownLine && s.textOverflow !== 'clip'
+      // A line clamp does nothing without `display: -webkit-box`, which is computed as `flow-root`.
+      const clamped = s.webkitLineClamp !== 'none' && s.webkitBoxOrient === 'vertical' && /^(flow-root|-webkit-box|-webkit-inline-box)$/.test(s.display)
       const shows = (line: Line) => (!x || (line.right > box.left && line.left < box.right)) && (!y || (line.bottom > box.top && line.top < box.bottom))
       passed.push({ box: el, seen: lines.some(shows), cut: lines.some(line => (overX(line) && !ellipsis) || (overY(line) && !clamped)) })
       // Further out, only what this box shows of the text can be cut.
@@ -133,10 +140,15 @@ const measure = async ({ min, rules }: { min: number; rules: string[] }): Promis
       }))
     }
     for (const { box, seen, cut } of passed) note(box, seen, cut)
-    if (pageStops) {
-      // Text wholly off the page, such as a closed drawer or a skip link, is put there on purpose.
-      const on = lines.filter(line => line.right > 0 && line.left < root.clientWidth)
-      note(pageStops, on.length > 0, on.some(line => line.left < -1 || line.right > root.clientWidth + 1))
+    const x = clips(page.overflowX)
+    const y = clips(page.overflowY)
+    if (x || y) {
+      const { clientWidth: width, clientHeight: height } = root
+      // Text wholly off a side or the top of the page, such as a closed drawer or a skip link, is put there on purpose.
+      const meant = lines.filter(line => (!x || (line.right > 0 && line.left < width)) && (!y || line.bottom > 0))
+      const offSide = (line: Line) => x && (line.left < -1 || line.right > width + 1)
+      const offEnd = (line: Line) => y && (line.top < -(line.bottom - line.top) * 0.2 - 2 || line.bottom > height + Math.max(2, (line.bottom - line.top) * 0.2))
+      note(viewport, meant.some(line => !y || line.top < height), meant.some(line => offSide(line) || offEnd(line)))
     }
   }
   const range = document.createRange()
@@ -148,7 +160,10 @@ const measure = async ({ min, rules }: { min: number; rules: string[] }): Promis
       let boxed: Element = parent
       while (getComputedStyle(boxed).display === 'contents' && outer(boxed)) boxed = outer(boxed)!
       if (!boxed.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue
-      range.selectNodeContents(node)
+      // Spaces that end a line are not seen, so they are not cut off either.
+      const text = node.textContent!
+      range.setStart(node, text.length - text.trimStart().length)
+      range.setEnd(node, text.trimEnd().length)
       const lines = [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0)
       if (lines.length > 0) follow(parent, lines.map(({ left, right, top, bottom }) => ({ left, right, top, bottom })))
     }

@@ -327,15 +327,39 @@ describe.skipIf(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH === undefined)('
     }
   })
 
+  it('names a box that holds the absolute or fixed text in it, a picture, and a box cut only under its border', { timeout: 90000 }, async () => {
+    const inside = (name: string, style: string, position = 'absolute') => `<div class="${name}" style="width:100px;height:20px;overflow:hidden;${style}"><span style="position:${position};white-space:nowrap">${WORDS}</span></div>`
+    const found = await cutOff(`<main style="width:300px">${inside('relative', 'position:relative')}${inside('moved', 'transform:translateX(0)', 'fixed')}${inside('will', 'will-change:transform')}${inside('slid', 'translate:0')}${inside('contained', 'contain:paint', 'fixed')}
+      <svg class="chart" width="50" height="30"><text x="0" y="20">${WORDS}</text></svg>
+      <div class="edge" style="width:100px;border-right:100px solid #000;overflow:hidden;white-space:nowrap">A sentence a bit long</div>
+      <div id="host"></div></main><script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<div class="own" style="width:100px;overflow:hidden;white-space:nowrap">${WORDS}</div>'</script>`, 390)
+    expect(found.map(f => f!.split(' ')[0])).toEqual(['div.relative', 'div.moved', 'div.will', 'div.slid', 'div.contained', 'svg.chart', 'div.edge', 'div.own'])
+    // The outer box is judged only on what the inner one shows, on each side.
+    expect(await cutOff(`<div class="round" style="width:200px;overflow:hidden"><div class="in" style="width:100px;overflow:hidden;white-space:nowrap">${WORDS}</div></div>`, 390)).toEqual([expect.stringMatching(/^div\.in /)])
+  })
+
+  it('names the page when text below or left of it cannot be scrolled to, and a body that clips as its own box', { timeout: 90000 }, async () => {
+    const below = `<p>Top</p><div style="height:1000px"></div><p>Below</p>`
+    for (const style of ['html,body{height:100%;overflow:hidden}', 'body{overflow:hidden}', 'html{overflow-y:clip}'])
+      expect(await cutOff(`<style>${style}</style>${below}`, 390)).toHaveLength(1)
+    expect(await cutOff(below, 390)).toEqual([])
+    expect(await cutOff('<style>html{overflow:auto}body{height:40px;overflow:hidden}</style><p>one</p><p>two</p>', 390)).toEqual([expect.stringMatching(/^body /)])
+    expect(await cutOff(`<style>body{overflow-x:hidden}</style><p style="margin-left:-40px">${WORDS}</p>`, 390)).toHaveLength(1)
+  })
+
   it('leaves out text shortened with an ellipsis or a line clamp, and still reports what an ellipsis does not cover', { timeout: 90000 }, async () => {
     const ellipsis = `${small};text-overflow:ellipsis`
     expect(await cutOff(`<div style="${ellipsis}">${WORDS}</div>
       <div style="${ellipsis}"><span>${WORDS}</span></div>
-      <div style="width:100px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2">${WORDS} ${WORDS}</div>`, 390)).toEqual([])
+      <div style="width:100px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2">${WORDS} ${WORDS}</div>
+      <div style="${ellipsis}">x <span style="display:inline-block">${WORDS}</span></div>`, 390)).toEqual([])
     // Cut from below, which no ellipsis says, and an ellipsis box itself wider than the box round it.
     const found = await cutOff(`<div class="low" style="${ellipsis};height:8px">${WORDS}</div>
-      <div class="round" style="width:50px;overflow:hidden"><div style="${ellipsis}">${WORDS}</div></div>`, 390)
-    expect(found.map(f => f!.split(' ')[0])).toEqual(['div.low', 'div.round'])
+      <div class="round" style="width:50px;overflow:hidden"><div style="${ellipsis}">${WORDS}</div></div>
+      <div class="outer" style="${ellipsis}"><div style="white-space:nowrap">${WORDS}</div></div>
+      <div class="unclamped" style="height:20px;line-height:20px;overflow:hidden;-webkit-line-clamp:2">one<br>two<br>three</div>`, 390)
+    // The block inside an ellipsis box draws no ellipsis, and nor does a line clamp on a plain block.
+    expect(found.map(f => f!.split(' ')[0])).toEqual(['div.low', 'div.round', 'div.outer', 'div.unclamped'])
   })
 
   it('leaves out text hidden for screen readers, and text that is out of sight on purpose or can be scrolled to', { timeout: 90000 }, async () => {
@@ -347,7 +371,9 @@ describe.skipIf(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH === undefined)('
       <div style="height:0;overflow:hidden">${WORDS}</div>
       <div style="width:100px;overflow:hidden"><div style="overflow-x:auto;white-space:nowrap">${WORDS}</div></div>
       <div style="height:30px;overflow:hidden"><div style="height:30px;overflow:auto">one<br>two<br>three</div></div>
-      <div style="height:20px;overflow:hidden"><span style="position:absolute;white-space:nowrap">Out of its box</span></div>
+      <div style="height:10px;width:20px;overflow:hidden"><span style="position:absolute;white-space:nowrap">Out of its box</span></div>
+      <div style="width:60px;overflow:hidden;white-space:pre-wrap">abc${' '.repeat(10)}</div>
+      <p style="width:100px;overflow:hidden;white-space:nowrap;opacity:0">${WORDS}</p>
       <div style="width:100px;overflow:hidden;visibility:hidden;white-space:nowrap">${WORDS}</div>
       <h1 style="line-height:1;overflow:hidden">Trips gypsy</h1>
       </main>`, 390)).toEqual([])
