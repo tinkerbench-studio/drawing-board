@@ -302,7 +302,10 @@ const outlineChanges = async ([beforeUrl, afterUrl, fromX, leftLabel, rightLabel
   return { before: a.canvas.toDataURL(), after: b.canvas.toDataURL(), regionsBefore, regionsAfter, identical: same, crop }
 }
 
-/** Each picture in both folders, before beside after under banners, with what changed outlined, and a crop of the changes under `crops/`; returns the regions found per picture, and tells `onPair` whether each pair is identical. */
+/**
+ * Each picture in both folders, before beside after under banners, with what changed outlined, and a crop of the changes under `crops/`; returns the regions found per picture, and tells `onPair` whether each pair is identical.
+ * A pair that is identical gets no image (one an earlier run left is removed) and no line of its own: they are counted in the last line.
+ */
 export const comparePictures = async (options: CompareOptions, browserOptions: LaunchOptions = {}, onPair?: (pair: Compared) => void): Promise<Record<string, number>> => {
   const [before, after, out] = [options.before, options.after, options.out].map(p => resolve(p)) as [string, string, string]
   const image = (path: string) => `data:image/png;base64,${readFileSync(path).toString('base64')}`
@@ -310,6 +313,7 @@ export const comparePictures = async (options: CompareOptions, browserOptions: L
   const column = (colour: string, text: string, url: string) => `<div style="width:1100px;flex:none">${banner(colour, text)}<img style="max-width:100%;display:block;border:1px solid #ccc" src="${url}"></div>`
   mkdirSync(out, { recursive: true })
   const found: Record<string, number> = {}
+  let same = 0
   const browser = await launch(browserOptions)
   try {
     for (const name of pairPictures(readdirSync(before), readdirSync(after))) {
@@ -317,8 +321,12 @@ export const comparePictures = async (options: CompareOptions, browserOptions: L
       const tab = await browser.newPage({ viewport: { width: 2250, height: 700 } })
       await tab.setContent('<body></body>')
       const marked = await tab.evaluate(outlineChanges, [image(join(before, name)), image(join(after, name)), options.fromX, `${options.left} · ${picture}`, `${options.right} · ${picture}`] as [string, string, number, string, string])
-      await tab.setContent(`<body style="margin:0;background:#fff"><div style="display:flex;gap:16px;padding:8px;align-items:flex-start">${column('#8a8f98', `${options.left} · ${picture}`, marked.before)}${column('#1f7a4d', `${options.right} · ${picture} · ${changeNote(marked.regionsAfter)}`, marked.after)}</div></body>`)
-      await tab.screenshot({ path: join(out, compareFile(name)), fullPage: true })
+      const file = join(out, compareFile(name))
+      if (marked.identical) rmSync(file, { force: true })
+      else {
+        await tab.setContent(`<body style="margin:0;background:#fff"><div style="display:flex;gap:16px;padding:8px;align-items:flex-start">${column('#8a8f98', `${options.left} · ${picture}`, marked.before)}${column('#1f7a4d', `${options.right} · ${picture} · ${changeNote(marked.regionsAfter)}`, marked.after)}</div></body>`)
+        await tab.screenshot({ path: file, fullPage: true })
+      }
       await tab.close()
       // No crop of an earlier run outlives this one.
       const crop = join(out, cropFile(name))
@@ -329,9 +337,13 @@ export const comparePictures = async (options: CompareOptions, browserOptions: L
       }
       found[name] = marked.regionsBefore + marked.regionsAfter
       onPair?.({ name: picture, identical: marked.identical, after: join(after, name) })
-      const where = marked.crop !== null ? `, cropped in ${cropFile(name)}` : marked.identical ? '' : ', but the pixels differ: open the full image'
-      console.log(`${compareFile(name)}: ${changeNote(marked.regionsBefore + marked.regionsAfter)}${where}`)
+      if (marked.identical) same++
+      else {
+        const where = marked.crop !== null ? `, cropped in ${cropFile(name)}` : ', but the pixels differ: open the full image'
+        console.log(`${compareFile(name)}: ${changeNote(marked.regionsBefore + marked.regionsAfter)}${where}`)
+      }
     }
+    console.log(`${same} identical picture${same === 1 ? '' : 's'}: no before/after image written`)
   } finally {
     await browser.close()
   }
