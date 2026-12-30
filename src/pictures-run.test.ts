@@ -157,7 +157,7 @@ describe.skipIf(chromium === undefined)('compare-pictures in Chromium', () => {
     // One shared badge, on pages with different headings and neighbours, at different places; and one that turns another colour.
     const badge = (left: number, top: number, colour: string) => `<div style="position:absolute;left:${left}px;top:${top}px;width:60px;height:20px;background:${colour}"></div>`
     const beside = (text: string, top: number) => `<div style="position:absolute;left:10px;top:${top}px">${text}</div>`
-    // The same panel added to two pages, under different headings.
+    // The same panel added to two pages, under different headings and at different places across.
     const line = (text: string) => `<div style="padding-left:20px;height:40px">${text}</div>`
     const panel = '<div style="margin-left:100px;width:100px;height:60px;background:#ff0000"></div>'
     const page = (colour: string) => ({
@@ -166,7 +166,7 @@ describe.skipIf(chromium === undefined)('compare-pictures in Chromium', () => {
       'other.png': beside('Home', 50) + badge(200, 50, colour === '#ff0000' ? colour : '#00ff00'),
     })
     const before = await pictures({ ...page('#ff0000'), 'list.png': line('List') + line('One'), 'plan.png': line('Plan a trip') + line('Two') + line('Three') })
-    const after = await pictures({ ...page('#0000ff'), 'list.png': line('List') + panel + line('One'), 'plan.png': line('Plan a trip') + line('Two') + panel + line('Three') })
+    const after = await pictures({ ...page('#0000ff'), 'list.png': line('List') + panel + line('One'), 'plan.png': line('Plan a trip') + line('Two') + panel.replace('margin-left:100px', 'margin-left:220px') + line('Three') })
     const out = join(mkdtempSync(join(tmpdir(), 'drawing-board-out-')), 'compared')
     await comparePictures({ before, after, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
     expect(readFileSync(join(out, 'groups.txt'), 'utf8')).toBe(
@@ -193,6 +193,25 @@ describe.skipIf(chromium === undefined)('compare-pictures in Chromium', () => {
     const out = join(mkdtempSync(join(tmpdir(), 'drawing-board-out-')), 'compared')
     await comparePictures({ before, after, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
     expect(readFileSync(join(out, 'groups.txt'), 'utf8')).toMatch(/^3 changed pictures in 3 groups\./)
+  })
+
+  it('does not group changes that differ only in their before pixels or in a later region', { timeout: 60000 }, async () => {
+    const badge = (top: number, colour: string) => `<div style="position:absolute;left:100px;top:${top}px;width:60px;height:20px;background:${colour}"></div>`
+    const before = await pictures({
+      'from-red.png': badge(50, '#ff0000'),
+      'from-green.png': badge(50, '#00ff00'),
+      'then-green.png': badge(30, '#ff0000') + badge(200, '#ff0000'),
+      'then-black.png': badge(30, '#ff0000') + badge(200, '#ff0000'),
+    })
+    const after = await pictures({
+      'from-red.png': badge(50, '#0000ff'),
+      'from-green.png': badge(50, '#0000ff'),
+      'then-green.png': badge(30, '#ffff00') + badge(200, '#00ff00'),
+      'then-black.png': badge(30, '#ffff00') + badge(200, '#000000'),
+    })
+    const out = join(mkdtempSync(join(tmpdir(), 'drawing-board-out-')), 'compared')
+    await comparePictures({ before, after, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
+    expect(readFileSync(join(out, 'groups.txt'), 'utf8')).toMatch(/^4 changed pictures in 4 groups\./)
   })
 
   it('outlines a plain background colour that changed across the whole width', { timeout: 60000 }, async () => {

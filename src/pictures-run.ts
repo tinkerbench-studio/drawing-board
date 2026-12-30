@@ -209,12 +209,14 @@ const outlineChanges = async ([beforeUrl, afterUrl, fromX, leftLabel, rightLabel
         }
     return right < 0 ? null : [left, right]
   }
+  // The colour counted most often; undefined when nothing was counted.
+  const commonest = (counts: Map<number, number>) => [...counts].sort((p, q) => q[1] - p[1])[0]?.[0]
   // The colour most of the unchanged rows are: the page's background; undefined when no row is unchanged.
   const background = (side: Side, changed: boolean[]) => {
     const px = new Uint32Array(side.data.data.buffer)
     const counts = new Map<number, number>()
     for (let y = 0; y < side.data.height; y++) if (!changed[y]) for (let x = fromX; x < side.data.width; x++) counts.set(px[y * side.data.width + x]!, (counts.get(px[y * side.data.width + x]!) ?? 0) + 1)
-    return [...counts].sort((p, q) => q[1] - p[1])[0]?.[0]
+    return commonest(counts)
   }
   // The first and last column from `fromX` where rows `from` to `to` are not the page's background; null when none is.
   const painted = ({ data: { data, width } }: Side, from: number, to: number, colour: number | undefined): [number, number] | null => {
@@ -250,7 +252,7 @@ const outlineChanges = async ([beforeUrl, afterUrl, fromX, leftLabel, rightLabel
       const px = new Uint32Array(data.buffer)
       const counts = new Map<number, number>()
       for (let y = 0; y < height; y++) counts.set(px[y * width + width - 1]!, (counts.get(px[y * width + width - 1]!) ?? 0) + 1)
-      return [...counts].sort((p, q) => q[1] - p[1])[0]![0]
+      return commonest(counts)!
     }
     const [edgeA, edgeB] = [edge(a), edge(b)]
     const parts = unmatched.map(({ a0, a1, b0, b1 }) => {

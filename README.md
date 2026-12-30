@@ -304,12 +304,12 @@ left is removed). A pair with no crop is a group of its own, and names its full 
 
 **What a group shows.** Its members have the same pixels before and after inside each changed region (a box round
 what differs, in each run of changed rows, in order from the top), wherever the regions sit on the page, and the same
-picture widths and right-hand edge colour (the page's background, so themes and widths are not mixed).
+picture widths and right-hand edge colour (the page's background), so different widths, and themes with different backgrounds, are not mixed.
 
 **What it does not show.** That the members look the same anywhere else: their surroundings, where the change is, and
 the space between two regions can differ, so a change that fits one page can overlap or crowd something on another. It
-does not show that the same component or code made the change, nor that the change is right. Two themes with one
-right-hand edge colour are told apart only where the changed pixels differ. The reverse does not hold either: two
+does not show that the same component or code made the change, nor that the change is right. Themes with the same
+background are grouped when their changed pixels match. The reverse does not hold either: two
 groups can show one change, when something else shares its rows or added rows line up differently.
 
 ### Marking views unchanged
