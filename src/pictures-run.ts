@@ -1,5 +1,6 @@
 // The browser half of the pictures: `drawing-board story-shot` and `drawing-board compare-pictures`. They need
 // playwright-core (an optional peer dependency) and a Chromium, found as chromium.ts says.
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -8,7 +9,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path'
 import type { Config } from './config.ts'
 import type { Compared } from './compared.ts'
 import { chosenChromium, fallbackChromium, noChromium, thisMachine, type ChromiumChoice, type Machine } from './chromium.ts'
-import { changeNote, compareFile, CONTENT_TYPES, cropFile, pairPictures, storybookBase, STORY_READY, storyIds, storyUrl, storyVariants, type CompareOptions, type StoryShotOptions } from './pictures.ts'
+import { changeNote, compareFile, CONTENT_TYPES, cropFile, GROUPS_FILE, groupSummary, pairPictures, storybookBase, STORY_READY, storyIds, storyUrl, storyVariants, type ChangedPair, type CompareOptions, type StoryShotOptions } from './pictures.ts'
 
 /** What `launch` is told about the project: its `chromium` setting and the folder its relative paths start from. */
 export type LaunchOptions = { chromium?: readonly string[]; root?: string; machine?: Machine }
@@ -113,6 +114,9 @@ export const storyShot = async (options: StoryShotOptions, browserOptions: Launc
  *
  * It also draws the crop: each run of unmatched rows, with the matched rows around it, before beside after at the
  * pictures' own size and without the outlines. `crop` is null when no row is unmatched.
+ *
+ * `change` says what changed without saying where: the two pictures' widths and right-hand edge colours, and, for each
+ * run of unmatched rows, the pixels before and after of one box round what differs. It is null when `crop` is.
  */
 const outlineChanges = async ([beforeUrl, afterUrl, fromX, leftLabel, rightLabel]: [string, string, number, string, string]) => {
   const load = (url: string) => new Promise<HTMLImageElement>(done => Object.assign(new Image(), { onload: (e: Event) => done(e.target as HTMLImageElement), src: url }))
@@ -205,12 +209,14 @@ const outlineChanges = async ([beforeUrl, afterUrl, fromX, leftLabel, rightLabel
         }
     return right < 0 ? null : [left, right]
   }
+  // The colour counted most often; undefined when nothing was counted.
+  const commonest = (counts: Map<number, number>) => [...counts].sort((p, q) => q[1] - p[1])[0]?.[0]
   // The colour most of the unchanged rows are: the page's background; undefined when no row is unchanged.
   const background = (side: Side, changed: boolean[]) => {
     const px = new Uint32Array(side.data.data.buffer)
     const counts = new Map<number, number>()
     for (let y = 0; y < side.data.height; y++) if (!changed[y]) for (let x = fromX; x < side.data.width; x++) counts.set(px[y * side.data.width + x]!, (counts.get(px[y * side.data.width + x]!) ?? 0) + 1)
-    return [...counts].sort((p, q) => q[1] - p[1])[0]?.[0]
+    return commonest(counts)
   }
   // The first and last column from `fromX` where rows `from` to `to` are not the page's background; null when none is.
   const painted = ({ data: { data, width } }: Side, from: number, to: number, colour: number | undefined): [number, number] | null => {
@@ -225,23 +231,58 @@ const outlineChanges = async ([beforeUrl, afterUrl, fromX, leftLabel, rightLabel
         }
     return right < 0 ? null : [left, right]
   }
+  // The runs of unmatched rows, as rows [a0, a1) before and [b0, b1) after; matched rows step both sides together.
+  type Run = { a0: number; a1: number; b0: number; b1: number }
+  const unmatched: Run[] = []
+  for (let i = 0, j = 0; i < n || j < m; ) {
+    if (!(i < n && changedA[i]) && !(j < m && changedB[j])) {
+      i++
+      j++
+      continue
+    }
+    const [a0, b0] = [i, j]
+    while (i < n && changedA[i]) i++
+    while (j < m && changedB[j]) j++
+    unmatched.push({ a0, a1: i, b0, b1: j })
+  }
+  const describeChange = () => {
+    if (unmatched.length === 0) return null
+    // The colour most of the right-hand column is: the page's background, which tells one theme from another.
+    const edge = ({ data: { data, width, height } }: Side) => {
+      const px = new Uint32Array(data.buffer)
+      const counts = new Map<number, number>()
+      for (let y = 0; y < height; y++) counts.set(px[y * width + width - 1]!, (counts.get(px[y * width + width - 1]!) ?? 0) + 1)
+      return commonest(counts)!
+    }
+    const [edgeA, edgeB] = [edge(a), edge(b)]
+    const parts = unmatched.map(({ a0, a1, b0, b1 }) => {
+      // Rows that line up one to one differ only where their pixels do, so what is beside the change is left out. Added
+      // or removed rows have nothing to differ from: take all that is not the page's background.
+      const lined = a1 - a0 === b1 - b0 && a.data.width === b.data.width
+      const held = [
+        differing(a0, b0, Math.min(a1 - a0, b1 - b0)),
+        lined ? null : painted(a, a0, a1 - 1, edgeA),
+        lined ? null : painted(b, b0, b1 - 1, edgeB),
+      ].filter(c => c !== null)
+      const left = held.length > 0 ? Math.min(...held.map(c => c[0])) : fromX
+      const width = (held.length > 0 ? Math.max(...held.map(c => c[1])) : Math.max(a.data.width, b.data.width) - 1) + 1 - left
+      const box = ({ img }: Side, y: number, height: number) => {
+        const canvas = Object.assign(document.createElement('canvas'), { width, height })
+        canvas.getContext('2d')!.drawImage(img, -left, -y)
+        return canvas.toDataURL()
+      }
+      return [width, a1 - a0, b1 - b0, box(a, a0, a1 - a0), box(b, b0, b1 - b0)]
+    })
+    return JSON.stringify([a.data.width, b.data.width, edgeA, edgeB, parts])
+  }
   const drawCrop = () => {
     const CONTEXT = 40
-    // The runs of unmatched rows, as rows [a0, a1) before and [b0, b1) after; matched rows step both sides together.
-    const runs: { a0: number; a1: number; b0: number; b1: number }[] = []
-    for (let i = 0, j = 0; i < n || j < m; ) {
-      if (!(i < n && changedA[i]) && !(j < m && changedB[j])) {
-        i++
-        j++
-        continue
-      }
-      const [a0, b0] = [i, j]
-      while (i < n && changedA[i]) i++
-      while (j < m && changedB[j]) j++
+    const runs: Run[] = []
+    for (const run of unmatched) {
       const last = runs[runs.length - 1]
       // Runs whose context would overlap are shown as one.
-      if (last !== undefined && a0 - last.a1 <= 2 * CONTEXT) Object.assign(last, { a1: i, b1: j })
-      else runs.push({ a0, a1: i, b0, b1: j })
+      if (last !== undefined && run.a0 - last.a1 <= 2 * CONTEXT) Object.assign(last, { a1: run.a1, b1: run.b1 })
+      else runs.push({ ...run })
     }
     if (runs.length === 0) return null
     const [pageA, pageB] = [background(a, changedA), background(b, changedB)]
@@ -293,18 +334,20 @@ const outlineChanges = async ([beforeUrl, afterUrl, fromX, leftLabel, rightLabel
     }
     return canvas.toDataURL()
   }
+  const change = describeChange()
   const crop = drawCrop()
   const regionsBefore = outline(a, changedA)
   const regionsAfter = outline(b, changedB)
   // Pixel for pixel over the whole picture, `fromX` or not: the outlines can miss a change of a plain colour.
   const [pa, pb] = [new Uint32Array(a.data.data.buffer), new Uint32Array(b.data.data.buffer)]
   const same = a.data.width === b.data.width && a.data.height === b.data.height && pa.every((px, i) => px === pb[i])
-  return { before: a.canvas.toDataURL(), after: b.canvas.toDataURL(), regionsBefore, regionsAfter, identical: same, crop }
+  return { before: a.canvas.toDataURL(), after: b.canvas.toDataURL(), regionsBefore, regionsAfter, identical: same, crop, change }
 }
 
 /**
  * Each picture in both folders, before beside after under banners, with what changed outlined, and a crop of the changes under `crops/`; returns the regions found per picture, and tells `onPair` whether each pair is identical.
  * A pair that is identical gets no image (one an earlier run left is removed) and no line of its own: they are counted in the last line.
+ * The changed pairs are listed by group in `groups.txt` (`groupSummary`); with none changed there is no such file.
  */
 export const comparePictures = async (options: CompareOptions, browserOptions: LaunchOptions = {}, onPair?: (pair: Compared) => void): Promise<Record<string, number>> => {
   const [before, after, out] = [options.before, options.after, options.out].map(p => resolve(p)) as [string, string, string]
@@ -312,7 +355,10 @@ export const comparePictures = async (options: CompareOptions, browserOptions: L
   const banner = (colour: string, text: string) => `<div style="background:${colour};color:#fff;font:600 13px system-ui;padding:6px 10px">${text}</div>`
   const column = (colour: string, text: string, url: string) => `<div style="width:1100px;flex:none">${banner(colour, text)}<img style="max-width:100%;display:block;border:1px solid #ccc" src="${url}"></div>`
   mkdirSync(out, { recursive: true })
+  // No summary of an earlier run outlives this one.
+  rmSync(join(out, GROUPS_FILE), { force: true })
   const found: Record<string, number> = {}
+  const changed: ChangedPair[] = []
   let same = 0
   const browser = await launch(browserOptions)
   try {
@@ -339,9 +385,15 @@ export const comparePictures = async (options: CompareOptions, browserOptions: L
       onPair?.({ name: picture, identical: marked.identical, after: join(after, name) })
       if (marked.identical) same++
       else {
+        changed.push({ name: picture, change: marked.change === null ? null : createHash('sha256').update(marked.change).digest('hex') })
         const where = marked.crop !== null ? `, cropped in ${cropFile(name)}` : ', but the pixels differ: open the full image'
         console.log(`${compareFile(name)}: ${changeNote(marked.regionsBefore + marked.regionsAfter)}${where}`)
       }
+    }
+    const summary = groupSummary(changed)
+    if (summary !== '') {
+      writeFileSync(join(out, GROUPS_FILE), summary)
+      console.log(`${GROUPS_FILE}: ${summary.slice(0, summary.indexOf('\n'))}`)
     }
     console.log(`${same} identical picture${same === 1 ? '' : 's'}: no before/after image written`)
   } finally {
