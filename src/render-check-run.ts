@@ -1,7 +1,6 @@
 // `drawing-board render-check`: draws each named board's committed copy and its stories at a desktop width and at 390 px
 // and measures what can be measured: sideways scroll, small targets and clipped text here, contrast and labels with
-// axe-core. A render
-// that fails is reported as not checked. What is asked and printed is in render-check.ts.
+// axe-core. A render that fails is reported as not checked. What is asked and printed is in render-check.ts.
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
