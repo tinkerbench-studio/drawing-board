@@ -205,6 +205,26 @@ const outlineChanges = async ([beforeUrl, afterUrl, fromX, leftLabel, rightLabel
         }
     return right < 0 ? null : [left, right]
   }
+  // The colour most of the unchanged rows are: the page's background; undefined when no row is unchanged.
+  const background = (side: Side, changed: boolean[]) => {
+    const px = new Uint32Array(side.data.data.buffer)
+    const counts = new Map<number, number>()
+    for (let y = 0; y < side.data.height; y++) if (!changed[y]) for (let x = fromX; x < side.data.width; x++) counts.set(px[y * side.data.width + x]!, (counts.get(px[y * side.data.width + x]!) ?? 0) + 1)
+    return [...counts].sort((p, q) => q[1] - p[1])[0]?.[0]
+  }
+  // The first and last column from `fromX` where rows `from` to `to` are not the page's background; null when none is.
+  const painted = ({ data: { data, width } }: Side, from: number, to: number, colour: number | undefined): [number, number] | null => {
+    const px = new Uint32Array(data.buffer)
+    let left = Infinity
+    let right = -1
+    for (let r = from; r <= to; r++)
+      for (let x = fromX; x < width; x++)
+        if (px[r * width + x] !== colour) {
+          left = Math.min(left, x)
+          right = Math.max(right, x)
+        }
+    return right < 0 ? null : [left, right]
+  }
   const drawCrop = () => {
     const CONTEXT = 40
     // The runs of unmatched rows, as rows [a0, a1) before and [b0, b1) after; matched rows step both sides together.
@@ -224,10 +244,18 @@ const outlineChanges = async ([beforeUrl, afterUrl, fromX, leftLabel, rightLabel
       else runs.push({ a0, a1: i, b0, b1: j })
     }
     if (runs.length === 0) return null
+    const [pageA, pageB] = [background(a, changedA), background(b, changedB)]
     const parts = runs.map(({ a0, a1, b0, b1 }) => {
-      // The same columns on both sides: what either side holds in its changed rows, and where the two differ row for row
-      // (a block reaching the right-hand edge passes for that row's background).
-      const held = [a1 > a0 ? columns(a, a0, a1 - 1) : null, b1 > b0 ? columns(b, b0, b1 - 1) : null, differing(a0, b0, Math.min(a1 - a0, b1 - b0))].filter(c => c !== null)
+      // The same columns on both sides: what either side holds in its changed rows. A block reaching the right-hand edge
+      // passes for that row's background, so also what is not the page's background (an inserted block) and where the two
+      // differ row for row (a block turned into the page's background).
+      const held = [
+        a1 > a0 ? columns(a, a0, a1 - 1) : null,
+        b1 > b0 ? columns(b, b0, b1 - 1) : null,
+        painted(a, a0, a1 - 1, pageA),
+        painted(b, b0, b1 - 1, pageB),
+        differing(a0, b0, Math.min(a1 - a0, b1 - b0)),
+      ].filter(c => c !== null)
       const x = Math.max(0, Math.min(...held.map(c => c[0])) - CONTEXT)
       const width = Math.max(...held.map(c => c[1])) + 1 + CONTEXT - x
       const rows = (side: Side, from: number, to: number) => {

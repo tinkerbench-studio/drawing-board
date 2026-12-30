@@ -107,6 +107,18 @@ describe.skipIf(chromium === undefined)('compare-pictures in Chromium', () => {
     expect(crop.colours).toEqual(['255,0,0', '0,0,255'])
   })
 
+  it('keeps an inserted block that reaches the right-hand edge in the crop', { timeout: 60000 }, async () => {
+    // In the flow of a page taller than the window, so the panel only adds rows: none of them has a row before to differ from.
+    const line = (text: string) => `<div style="padding-left:20px;height:40px">${text}</div>`
+    const panel = '<div style="margin-left:300px;width:100px;height:60px;background:#ff0000"></div>'
+    const rest = Array.from({ length: 10 }, (_, i) => line(`Trip ${i}`)).join('')
+    const before = await pictures({ 'page.png': line('Trips') + rest })
+    const after = await pictures({ 'page.png': line('Trips') + panel + rest })
+    const out = join(mkdtempSync(join(tmpdir(), 'drawing-board-out-')), 'compared')
+    await comparePictures({ before, after, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
+    expect((await read(join(out, 'crops/page-crop.png'), [])).width).toBe(2 * 400 + 16)
+  })
+
   it('says to open the full image when the pixels differ only outside the outlines, and drops an earlier crop', { timeout: 60000 }, async () => {
     const side = (colour: string) => `<div style="position:absolute;left:0;top:0;width:40px;height:600px;background:${colour}"></div>`
     const before = await pictures({ 'page.png': side('#ff0000') })
