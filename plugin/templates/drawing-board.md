@@ -54,7 +54,7 @@ pinned script, the commands below are
 | The board-beside-story picture | `npx drawing-board annotate --board <Board>.dc.html` | For `ux-picture`: banners, numbered boxes, the table |
 | The pages' pictures | `npx drawing-board page-shots` | From the hook's `pages()`; or "none" |
 | A story's pictures | `npx drawing-board story-shot <storybook-static-dir> <story-id> <out.png>` | `--list` for the ids |
-| Before and after, changes outlined | `npx drawing-board compare-pictures <before-dir> <after-dir> <out-dir>` | Pairs pictures by name |
+| Before and after, changes outlined | `npx drawing-board compare-pictures <before-dir> <after-dir> <out-dir>` | Pairs pictures by name; a changed pair also gets `crops/<name>-crop.png` |
 | Upload a picture | `<command>` | The project's own, or "attach with `gh --attach`" |
 
 ## Pages

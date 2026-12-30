@@ -57,7 +57,9 @@ cannot be rendered from the snapshot, a new screen (the after alone), or a copy 
 
 `drawing-board annotate --board <Board>.dc.html` makes it from the committed snapshot and a built Storybook: the banners, the numbered colour-coded boxes and the table, with the differences from `<snapshot>/differences/<Board>.json` or found by comparing wording. Check its table against the picture all the same. The same package's `story-shot` and
 `compare-pictures` make a story's before and after, outlined; every one of these commands ships with
-the package, so a project has them all (some projects also give them script names of their own).
+the package, so a project has them all (some projects also give them script names of their own). To read the
+changes yourself, open a pair's `crops/<name>-crop.png` in the output folder first; the full image is the one to
+upload (the package README, "The crop of the changes").
 
 **Which pictures.** When the project has `drawing-board required-pictures` (give it the changed paths on stdin,
 or `--base <ref>`), make and upload exactly the `name`s it prints under `required`, one picture each (its
