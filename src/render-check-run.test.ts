@@ -332,8 +332,8 @@ describe.skipIf(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH === undefined)('
     const found = await cutOff(`<main style="width:300px">${inside('relative', 'position:relative')}${inside('moved', 'transform:translateX(0)', 'fixed')}${inside('will', 'will-change:transform')}${inside('slid', 'translate:0')}${inside('contained', 'contain:paint', 'fixed')}
       <svg class="chart" width="50" height="30"><text x="0" y="20">${WORDS}</text></svg>
       <div class="edge" style="width:100px;border-right:100px solid #000;overflow:hidden;white-space:nowrap">A sentence a bit long</div>
-      <div id="host"></div></main><script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<div class="own" style="width:100px;overflow:hidden;white-space:nowrap">${WORDS}</div>'</script>`, 390)
-    expect(found.map(f => f!.split(' ')[0])).toEqual(['div.relative', 'div.moved', 'div.will', 'div.slid', 'div.contained', 'svg.chart', 'div.edge', 'div.own'])
+      <div id="host"></div><div class="bare" style="width:100px;overflow:hidden;white-space:nowrap"><div id="words"></div></div></main><script>document.getElementById('words').attachShadow({ mode: 'open' }).innerHTML = '${WORDS}'; document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<div class="own" style="width:100px;overflow:hidden;white-space:nowrap">${WORDS}</div>'</script>`, 390)
+    expect(found.map(f => f!.split(' ')[0])).toEqual(['div.relative', 'div.moved', 'div.will', 'div.slid', 'div.contained', 'svg.chart', 'div.edge', 'div.own', 'div.bare'])
     // The outer box is judged only on what the inner one shows, on each side.
     expect(await cutOff(`<div class="round" style="width:200px;overflow:hidden"><div class="in" style="width:100px;overflow:hidden;white-space:nowrap">${WORDS}</div></div>`, 390)).toEqual([expect.stringMatching(/^div\.in /)])
   })
@@ -357,9 +357,10 @@ describe.skipIf(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH === undefined)('
     const found = await cutOff(`<div class="low" style="${ellipsis};height:8px">${WORDS}</div>
       <div class="round" style="width:50px;overflow:hidden"><div style="${ellipsis}">${WORDS}</div></div>
       <div class="outer" style="${ellipsis}"><div style="white-space:nowrap">${WORDS}</div></div>
-      <div class="unclamped" style="height:20px;line-height:20px;overflow:hidden;-webkit-line-clamp:2">one<br>two<br>three</div>`, 390)
-    // The block inside an ellipsis box draws no ellipsis, and nor does a line clamp on a plain block.
-    expect(found.map(f => f!.split(' ')[0])).toEqual(['div.low', 'div.round', 'div.outer', 'div.unclamped'])
+      <div class="unclamped" style="height:20px;line-height:20px;overflow:hidden;-webkit-line-clamp:2">one<br>two<br>three</div>
+      <div class="flow" style="height:20px;line-height:20px;overflow:hidden;display:flow-root;-webkit-line-clamp:2">one<br>two<br>three</div>`, 390)
+    // The block inside an ellipsis box draws no ellipsis, and nor does a line clamp without `-webkit-box`.
+    expect(found.map(f => f!.split(' ')[0])).toEqual(['div.low', 'div.round', 'div.outer', 'div.unclamped', 'div.flow'])
   })
 
   it('leaves out text hidden for screen readers, and text that is out of sight on purpose or can be scrolled to', { timeout: 90000 }, async () => {
