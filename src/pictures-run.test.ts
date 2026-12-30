@@ -11,13 +11,13 @@ import { comparePictures, launch, serve, storyShot, whichChromium } from './pict
 const chromium = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
 
 /** Draws each page's markup to a PNG named after it, in a new folder. */
-const pictures = async (pages: Record<string, string>) => {
+const pictures = async (pages: Record<string, string>, widths: Record<string, number> = {}) => {
   const dir = mkdtempSync(join(tmpdir(), 'drawing-board-pictures-'))
   const { chromium: browser } = await import('playwright-core')
   const b = await browser.launch({ executablePath: chromium! })
   try {
     for (const [name, html] of Object.entries(pages)) {
-      const page = await b.newPage({ viewport: { width: 400, height: 300 } })
+      const page = await b.newPage({ viewport: { width: widths[name] ?? 400, height: 300 } })
       await page.setContent(`<body style="margin:0;background:#fff;font:16px sans-serif">${html}</body>`)
       await page.screenshot({ path: join(dir, name), fullPage: true })
       await page.close()
@@ -91,9 +91,9 @@ describe.skipIf(chromium === undefined)('compare-pictures in Chromium', () => {
     expect(found['same.png']).toBe(0)
     expect(found['page.png']).toBeGreaterThan(0)
     // The output folder's pictures are the full images only; the crop of the one change is in a folder of its own.
-    expect(readdirSync(out).sort()).toEqual(['crops', 'gone-before-after.png', 'page-before-after.png'])
+    expect(readdirSync(out).sort()).toEqual(['crops', 'gone-before-after.png', 'groups.txt', 'page-before-after.png'])
     expect(readdirSync(join(out, 'crops'))).toEqual(['page-crop.png'])
-    expect(logged).toEqual([expect.stringMatching(/^page-before-after\.png: \d+ regions? changed.*, cropped in crops\/page-crop\.png$/), '1 identical picture: no before/after image written'])
+    expect(logged).toEqual([expect.stringMatching(/^page-before-after\.png: \d+ regions? changed.*, cropped in crops\/page-crop\.png$/), 'groups.txt: 1 changed picture in 1 group.', '1 identical picture: no before/after image written'])
   })
 
   it('crops every changed region, before beside after, at the pictures\' own size, and leaves the full image whole', { timeout: 60000 }, async () => {
@@ -149,8 +149,50 @@ describe.skipIf(chromium === undefined)('compare-pictures in Chromium', () => {
     } finally {
       console.log = log
     }
-    expect(logged).toEqual(['page-before-after.png: no visible change, but the pixels differ: open the full image', '0 identical pictures: no before/after image written'])
+    expect(logged).toEqual(['page-before-after.png: no visible change, but the pixels differ: open the full image', 'groups.txt: 1 changed picture in 1 group.', '0 identical pictures: no before/after image written'])
     expect(existsSync(join(out, 'crops/page-crop.png'))).toBe(false)
+  })
+
+  it('groups pairs that changed the same way wherever the change sits, and names each changed pair once', { timeout: 60000 }, async () => {
+    // One shared badge, on pages with different headings and neighbours, at different places; and one that turns another colour.
+    const badge = (left: number, top: number, colour: string) => `<div style="position:absolute;left:${left}px;top:${top}px;width:60px;height:20px;background:${colour}"></div>`
+    const beside = (text: string, top: number) => `<div style="position:absolute;left:10px;top:${top}px">${text}</div>`
+    // The same panel added to two pages, under different headings.
+    const line = (text: string) => `<div style="padding-left:20px;height:40px">${text}</div>`
+    const panel = '<div style="margin-left:100px;width:100px;height:60px;background:#ff0000"></div>'
+    const page = (colour: string) => ({
+      'home.png': beside('Home', 50) + badge(200, 50, colour),
+      'trips.png': line('Your trips') + beside('All of them', 150) + badge(300, 150, colour),
+      'other.png': beside('Home', 50) + badge(200, 50, colour === '#ff0000' ? colour : '#00ff00'),
+    })
+    const before = await pictures({ ...page('#ff0000'), 'list.png': line('List') + line('One'), 'plan.png': line('Plan a trip') + line('Two') + line('Three') })
+    const after = await pictures({ ...page('#0000ff'), 'list.png': line('List') + panel + line('One'), 'plan.png': line('Plan a trip') + line('Two') + panel + line('Three') })
+    const out = join(mkdtempSync(join(tmpdir(), 'drawing-board-out-')), 'compared')
+    await comparePictures({ before, after, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
+    expect(readFileSync(join(out, 'groups.txt'), 'utf8')).toBe(
+      [
+        '5 changed pictures in 3 groups.',
+        'Group 1 (2 pictures): open crops/home-crop.png\n  home\n  trips',
+        'Group 2 (2 pictures): open crops/list-crop.png\n  list\n  plan',
+        'Group 3 (1 picture): open crops/other-crop.png\n  other',
+      ].join('\n\n') + '\n',
+    )
+    // A later run with nothing changed leaves no summary behind.
+    await comparePictures({ before, after: before, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
+    expect(existsSync(join(out, 'groups.txt'))).toBe(false)
+  })
+
+  it('does not group a change that differs only by theme or only by width', { timeout: 60000 }, async () => {
+    // The badge has its own colours, so its pixels are the same under each theme and at each width.
+    const badge = (colour: string) => `<div style="position:absolute;left:100px;top:50px;width:60px;height:20px;background:${colour}"></div>`
+    const dark = '<div style="position:fixed;inset:0;background:#111"></div>'
+    const widths = { 'phone.png': 390 }
+    const page = (colour: string) => ({ 'light.png': badge(colour), 'dark.png': dark + badge(colour), 'phone.png': badge(colour) })
+    const before = await pictures(page('#ff0000'), widths)
+    const after = await pictures(page('#0000ff'), widths)
+    const out = join(mkdtempSync(join(tmpdir(), 'drawing-board-out-')), 'compared')
+    await comparePictures({ before, after, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
+    expect(readFileSync(join(out, 'groups.txt'), 'utf8')).toMatch(/^3 changed pictures in 3 groups\./)
   })
 
   it('outlines a plain background colour that changed across the whole width', { timeout: 60000 }, async () => {

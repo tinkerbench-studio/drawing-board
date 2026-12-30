@@ -60,7 +60,9 @@ cannot be rendered from the snapshot, a new screen (the after alone), or a copy 
 the count it prints last); every one of these commands ships with
 the package, so a project has them all (some projects also give them script names of their own). To read the
 changes yourself, open a pair's `crops/<name>-crop.png` in the output folder first; the full image is the one to
-upload (the package README, "The crop of the changes").
+upload (the package README, "The crop of the changes"). When many pairs changed, read `groups.txt` there first: it
+groups the pairs that changed the same way and names one crop to open for each group (README, "Groups of the same
+change", which also says what a group does not show).
 
 **Which pictures.** When the project has `drawing-board required-pictures` (give it the changed paths on stdin,
 or `--base <ref>`), make and upload exactly the `name`s it prints under `required`, one picture each (its

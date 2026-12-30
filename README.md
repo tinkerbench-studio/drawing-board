@@ -190,7 +190,7 @@ prints the one they would start and why:
 | `drawing-board required-pictures [--base <ref>]` | The stories and pages a diff touches and the pictures each needs, as JSON on stdout: `{ "touched": [{ "kind": "story"\|"page", "id", "file" }], "required": [{ "for": "<id>", "name": "<base>-<variant>", "unchanged"?: true }] }`. A picture marked `unchanged` renders the same and needs no upload ("Marking views unchanged", below). The changed paths come from stdin, one per line, or from `git diff --name-only <ref>...HEAD` with `--base`. A story (found by the `stories` globs; its id is its title in lower case with dashes, `UI/Card` is `ui-card`) is touched when its file, or a file it imports directly or through other imports, is in the diff, and every story is touched by a change to `.storybook/preview.*`. A page is touched the same way through the entry files the `pageSources()` hook returns (below); **with no `pageSources()` hook no page is ever touched**. Relative imports only; a folder with the same name as a file never stands in for the file. The names are `story-<id>-<variant>` and `<page>-<variant>`, the variants each of `themes` and `phone`, or `default` and `phone` when `themes` is empty. Any failure (an unreadable file, a hook that throws, a bad `--base`) exits 1 with the reason on stderr and nothing on stdout. A repository points its Tick-it `design.requiredPictures` at it (tinkerbench-studio/tick-it#TCK-1690) |
 | `drawing-board browser` | The Chromium the commands below would start and where it was found: the variable, the `chromium` setting, playwright-core's own or a known place ("Which Chromium", below). Fails, listing every path it looked in, when there is none |
 | `drawing-board story-shot <storybook-static-dir> <story-id> <out.png> [--width N] [--theme light\|dark]` | One story from a built Storybook, on its own page. With neither flag it writes `<out>-dark.png`, `<out>-light.png` and `<out>-phone.png` (dark, 390 px); the theme is passed as Storybook's `theme` global. `--list` prints the story ids |
-| `drawing-board compare-pictures <before-dir> <after-dir> <out-dir> [--from-x N] [--left BEFORE] [--right AFTER]` | Each picture in both folders, paired by name, before beside after under banners, with what changed outlined in red. The rows are lined up first, so a change that pushes a page down outlines only the change. A pair that is identical, pixel for pixel, gets no image (one an earlier run left in `<out-dir>` is removed) and no line: the last line printed counts them. A changed pair also gets a crop, `<out-dir>/crops/<name>-crop.png` ("The crop of the changes", below); an identical one has none. It also keeps which pairs are identical, for `required-pictures` ("Marking views unchanged", below) |
+| `drawing-board compare-pictures <before-dir> <after-dir> <out-dir> [--from-x N] [--left BEFORE] [--right AFTER]` | Each picture in both folders, paired by name, before beside after under banners, with what changed outlined in red. The rows are lined up first, so a change that pushes a page down outlines only the change. A pair that is identical, pixel for pixel, gets no image (one an earlier run left in `<out-dir>` is removed) and no line: the last line printed counts them. A changed pair also gets a crop, `<out-dir>/crops/<name>-crop.png` ("The crop of the changes", below); an identical one has none. The changed pairs are listed by what changed in `<out-dir>/groups.txt` ("Groups of the same change", below). It also keeps which pairs are identical, for `required-pictures` ("Marking views unchanged", below) |
 
 ### What `render-check` measures
 
@@ -282,6 +282,35 @@ uploading `<out-dir>/*.png` leaves it out. The full image is the one for people 
 `--from-x` is left out of what counts as a change here too, though the context around one can show those columns. When
 the pixels differ only there, no crop is written and the command says to open the full image. A run of the command
 removes the earlier crop of each pair it compares, so an identical pair is left with none.
+
+### Groups of the same change
+
+A change to a shared component shows the same block on many pages. `compare-pictures` writes `<out-dir>/groups.txt`,
+which puts the changed pairs that changed the same way into one group, names its members and one crop to open:
+
+```
+3 changed pictures in 2 groups.
+
+Group 1 (2 pictures): open crops/home-desktop-crop.png
+  home-desktop
+  trips-desktop
+
+Group 2 (1 picture): open crops/home-phone-crop.png
+  home-phone
+```
+
+Every changed pair of the run is in exactly one group; with none changed the file is not written (one an earlier run
+left is removed). A pair with no crop is a group of its own, and names its full image.
+
+**What a group shows.** Its members have the same pixels before and after inside each changed region (a box round
+what differs, in each run of changed rows, in order from the top), wherever the regions sit on the page, and the same
+picture widths and right-hand edge colour (the page's background, so themes and widths are not mixed).
+
+**What it does not show.** That the members look the same anywhere else: their surroundings, where the change is, and
+the space between two regions can differ, so a change that fits one page can overlap or crowd something on another. It
+does not show that the same component or code made the change, nor that the change is right. Two themes with one
+right-hand edge colour are told apart only where the changed pixels differ. The reverse does not hold either: two
+groups can show one change, when something else shares its rows or added rows line up differently.
 
 ### Marking views unchanged
 
