@@ -63,6 +63,9 @@ export const pairPictures = (before: readonly string[], after: readonly string[]
 /** The file a pair's before/after image is written to. */
 export const compareFile = (png: string): string => `${png.replace(/\.png$/, '')}-before-after.png`
 
+/** The file, under the output folder, a changed pair's crop is written to: in its own folder, so the output folder's `*.png` leaves it out. */
+export const cropFile = (png: string): string => `crops/${png.replace(/\.png$/, '')}-crop.png`
+
 export type CompareOptions = { before: string; after: string; out: string; fromX: number; left: string; right: string }
 
 /** The options of `compare-pictures`: the two folders and the output folder, the columns to leave out (`--from-x`), and the banners' labels (`--left`, `--right`). */

@@ -1,6 +1,6 @@
 // The browser half end to end. It needs a Chromium: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH (CI sets it to the runner's
 // Chrome); without one these tests are skipped.
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -19,13 +19,34 @@ const pictures = async (pages: Record<string, string>) => {
     for (const [name, html] of Object.entries(pages)) {
       const page = await b.newPage({ viewport: { width: 400, height: 300 } })
       await page.setContent(`<body style="margin:0;background:#fff;font:16px sans-serif">${html}</body>`)
-      await page.screenshot({ path: join(dir, name) })
+      await page.screenshot({ path: join(dir, name), fullPage: true })
       await page.close()
     }
   } finally {
     await b.close()
   }
   return dir
+}
+
+/** A PNG's size, and the `r,g,b` of each point asked for. */
+const read = async (path: string, points: [number, number][]) => {
+  const { chromium: browser } = await import('playwright-core')
+  const b = await browser.launch({ executablePath: chromium! })
+  try {
+    const page = await b.newPage()
+    return await page.evaluate(
+      async ([url, asked]) => {
+        const img = await new Promise<HTMLImageElement>(done => Object.assign(new Image(), { onload: (e: Event) => done(e.target as HTMLImageElement), src: url }))
+        const canvas = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height })
+        const ctx = canvas.getContext('2d')!
+        ctx.drawImage(img, 0, 0)
+        return { width: img.width, height: img.height, colours: asked.map(([x, y]) => ctx.getImageData(x, y, 1, 1).data.slice(0, 3).join(',')) }
+      },
+      [`data:image/png;base64,${readFileSync(path).toString('base64')}`, points] as const,
+    )
+  } finally {
+    await b.close()
+  }
 }
 
 // With no variable and no setting, a machine whose playwright-core build is missing (a Claude Code cloud session
@@ -56,6 +77,8 @@ describe.skipIf(chromium === undefined)('compare-pictures in Chromium', () => {
     mkdirSync(out)
     writeFileSync(join(out, 'same-before-after.png'), 'from an earlier run')
     writeFileSync(join(out, 'gone-before-after.png'), 'from an earlier run')
+    mkdirSync(join(out, 'crops'))
+    writeFileSync(join(out, 'crops/same-crop.png'), 'from an earlier run')
     const logged: string[] = []
     const log = console.log
     console.log = (line: string) => void logged.push(line)
@@ -67,8 +90,67 @@ describe.skipIf(chromium === undefined)('compare-pictures in Chromium', () => {
     }
     expect(found['same.png']).toBe(0)
     expect(found['page.png']).toBeGreaterThan(0)
-    expect(readdirSync(out).sort()).toEqual(['gone-before-after.png', 'page-before-after.png'])
-    expect(logged).toEqual([expect.stringMatching(/^page-before-after\.png: \d+ regions? changed/), '1 identical picture: no before/after image written'])
+    // The output folder's pictures are the full images only; the crop of the one change is in a folder of its own.
+    expect(readdirSync(out).sort()).toEqual(['crops', 'gone-before-after.png', 'page-before-after.png'])
+    expect(readdirSync(join(out, 'crops'))).toEqual(['page-crop.png'])
+    expect(logged).toEqual([expect.stringMatching(/^page-before-after\.png: \d+ regions? changed.*, cropped in crops\/page-crop\.png$/), '1 identical picture: no before/after image written'])
+  })
+
+  it('crops every changed region, before beside after, at the pictures\' own size, and leaves the full image whole', { timeout: 60000 }, async () => {
+    // Two changes far apart on a tall page: a red block that turns blue near the top, a green one that turns black far below.
+    const block = (top: number, colour: string) => `<div style="position:absolute;left:100px;top:${top}px;width:200px;height:20px;background:${colour}"></div>`
+    const tall = '<div style="height:700px"></div>'
+    const before = await pictures({ 'page.png': tall + block(50, '#ff0000') + block(500, '#00ff00') })
+    const after = await pictures({ 'page.png': tall + block(50, '#0000ff') + block(500, '#000000') })
+    const out = join(mkdtempSync(join(tmpdir(), 'drawing-board-out-')), 'compared')
+    await comparePictures({ before, after, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
+    const crop = await read(join(out, 'crops/page-crop.png'), [[50, 78], [346, 78], [50, 194], [346, 194]])
+    // Columns 60 to 339 (the change and 40 px of context); two parts of 100 rows each, under a 28 px banner, 16 px apart.
+    expect([crop.width, crop.height]).toEqual([2 * 280 + 16, 28 + 100 + 16 + 100])
+    expect(crop.colours).toEqual(['255,0,0', '0,0,255', '0,255,0', '0,0,0'])
+    expect((await read(join(out, 'page-before-after.png'), [])).width).toBe(2250)
+  })
+
+  it('keeps a changed block that reaches the right-hand edge in the crop', { timeout: 60000 }, async () => {
+    const block = (left: number, width: number, colour: string) => `<div style="position:absolute;left:${left}px;top:50px;width:${width}px;height:20px;background:${colour}"></div>`
+    const before = await pictures({ 'page.png': block(20, 20, '#000000') + block(300, 100, '#ff0000') })
+    const after = await pictures({ 'page.png': block(20, 20, '#000000') + block(300, 100, '#0000ff') })
+    const out = join(mkdtempSync(join(tmpdir(), 'drawing-board-out-')), 'compared')
+    await comparePictures({ before, after, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
+    const crop = await read(join(out, 'crops/page-crop.png'), [[399, 78], [2 * 400 + 16 - 1, 78]])
+    expect(crop.width).toBe(2 * 400 + 16)
+    expect(crop.colours).toEqual(['255,0,0', '0,0,255'])
+  })
+
+  it('keeps an inserted block that reaches the right-hand edge in the crop', { timeout: 60000 }, async () => {
+    // In the flow of a page taller than the window, so the panel only adds rows: none of them has a row before to differ from.
+    const line = (text: string) => `<div style="padding-left:20px;height:40px">${text}</div>`
+    const panel = '<div style="margin-left:300px;width:100px;height:60px;background:#ff0000"></div>'
+    const rest = Array.from({ length: 10 }, (_, i) => line(`Trip ${i}`)).join('')
+    const before = await pictures({ 'page.png': line('Trips') + rest })
+    const after = await pictures({ 'page.png': line('Trips') + panel + rest })
+    const out = join(mkdtempSync(join(tmpdir(), 'drawing-board-out-')), 'compared')
+    await comparePictures({ before, after, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
+    expect((await read(join(out, 'crops/page-crop.png'), [])).width).toBe(2 * 400 + 16)
+  })
+
+  it('says to open the full image when the pixels differ only outside the outlines, and drops an earlier crop', { timeout: 60000 }, async () => {
+    const side = (colour: string) => `<div style="position:absolute;left:0;top:0;width:40px;height:600px;background:${colour}"></div>`
+    const before = await pictures({ 'page.png': side('#ff0000') })
+    const after = await pictures({ 'page.png': side('#0000ff') })
+    const out = join(mkdtempSync(join(tmpdir(), 'drawing-board-out-')), 'compared')
+    await comparePictures({ before, after, out, fromX: 0, left: 'BEFORE', right: 'AFTER' })
+    expect(existsSync(join(out, 'crops/page-crop.png'))).toBe(true)
+    const logged: string[] = []
+    const log = console.log
+    console.log = (line: string) => void logged.push(line)
+    try {
+      await comparePictures({ before, after, out, fromX: 60, left: 'BEFORE', right: 'AFTER' })
+    } finally {
+      console.log = log
+    }
+    expect(logged).toEqual(['page-before-after.png: no visible change, but the pixels differ: open the full image', '0 identical pictures: no before/after image written'])
+    expect(existsSync(join(out, 'crops/page-crop.png'))).toBe(false)
   })
 
   it('outlines a plain background colour that changed across the whole width', { timeout: 60000 }, async () => {

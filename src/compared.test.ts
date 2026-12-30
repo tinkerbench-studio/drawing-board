@@ -161,7 +161,7 @@ describe.skipIf(chromium === undefined)('compare-pictures then required-pictures
     expect(compared.stderr).toBe('')
     expect(compared.status).toBe(0)
     // The identical pair has no image and no line: it is only counted. The others each have both.
-    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['home-dark-before-after.png', 'home-phone-before-after.png', 'story-ui-plain-dark-before-after.png'])
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['crops', 'home-dark-before-after.png', 'home-phone-before-after.png', 'story-ui-plain-dark-before-after.png'])
     expect(compared.stdout).not.toContain('story-ui-card-dark')
     expect(compared.stdout).toContain('1 identical picture: no before/after image written')
     const required = () => JSON.parse(run(dir, ['required-pictures'], CHANGED.join('\n')).stdout).required as { name: string; unchanged?: true }[]
