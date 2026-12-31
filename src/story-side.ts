@@ -49,8 +49,16 @@ export const openHookedStory = async (config: Config, hooks: Hooks, board: strin
   const page = typeof entry.page === 'string' ? entry.page : undefined
   const hooked = await hooks.storyPage?.({ config, canvas, board, story: entry.story, ...(page === undefined ? {} : { page }) })
   if (hooked === undefined) return undefined
+  // Read before serving, so a refused value leaves no server open.
+  const named = (field: 'title' | 'name' | 'id', fallback: string): string => {
+    const value: unknown = hooked[field]
+    if (value === undefined) return fallback
+    if (typeof value !== 'string' || value.trim() === '' || /[\r\n]/.test(value)) throw new BoardShotError(`The storyPage() hook's "${field}" for ${board} must be one non-empty line of text, or left out.`)
+    return value
+  }
+  const story = { title: named('title', entry.story), name: named('name', 'the project’s storyPage() hook'), id: named('id', 'storyPage') }
   const served = await serve(resolve(hooked.assets ?? config.root), { '/story.html': hooked.html })
-  return { url: `${served.base}/story.html`, ready: hooked.ready ?? 'body > *', title: entry.story, name: 'the project’s storyPage() hook', id: 'storyPage', hooked: true, close: () => closeAll(served.server) }
+  return { url: `${served.base}/story.html`, ready: hooked.ready ?? 'body > *', ...story, hooked: true, close: () => closeAll(served.server) }
 }
 
 /** The story a mapped board is drawn beside: the `storyPage()` hook's page when the project has one and it returns one, else the built Storybook's. */

@@ -1,8 +1,10 @@
 // board-shot and compare end to end, on a stand-in project: a snapshot with one board and a built Storybook whose one
 // story differs from it. Needs a Chromium (PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH); without one it is skipped.
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { boardShot, boardShots, compareStories } from './board-shot-run.ts'
@@ -26,7 +28,70 @@ const project = () => {
   return { dir, config: parseConfig('', dir) }
 }
 
+// Refused before a browser starts, so these run with no Chromium.
+describe('annotate with the requireDifferences setting', () => {
+  const cli = fileURLToPath(new URL('./cli.ts', import.meta.url))
+  const annotate = (dir: string, ...args: string[]) => spawnSync(process.execPath, [cli, 'annotate', ...args], { cwd: dir, encoding: 'utf8' })
+
+  it('refuses a board with no differences file, naming the file, and writes no picture', { timeout: 30000 }, () => {
+    const { dir } = project()
+    write(dir, 'drawing-board.config.json', '{"requireDifferences":true}')
+    const run = annotate(dir, '--board', 'Ticket.dc.html')
+    expect(run.status).toBe(1)
+    expect(run.stderr).toContain('Ticket.dc.html has no differences file')
+    expect(run.stderr.replaceAll('\\', '/')).toContain('write design/canvas/differences/Ticket.json.')
+    expect(existsSync(join(dir, 'reports'))).toBe(false)
+  })
+
+  it('names the file in the folder the differences setting names', async () => {
+    const { dir } = project()
+    const config = parseConfig(JSON.stringify({ requireDifferences: true, differences: 'elsewhere' }), dir)
+    await expect(boardShot(config, { board: 'Ticket.dc.html' })).rejects.toThrow(/write elsewhere.Ticket\.json\./)
+    expect(existsSync(config.out)).toBe(false)
+  })
+
+  it('fails each such board when no board is named', async () => {
+    const { dir } = project()
+    const config = parseConfig(JSON.stringify({ requireDifferences: true }), dir)
+    const { made, failed } = await boardShots(config, {})
+    expect(made).toEqual([])
+    expect(failed).toEqual([expect.stringMatching(/^Ticket\.dc\.html: Ticket\.dc\.html has no differences file/)])
+    expect(existsSync(config.out)).toBe(false)
+  })
+})
+
 describe.skipIf(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH === undefined)('board-shot and compare in Chromium', () => {
+  it('with requireDifferences off, seeds a board with no differences file from the comparison', { timeout: 60000 }, async () => {
+    const { dir } = project()
+    const md = readFileSync((await boardShot(parseConfig(JSON.stringify({ requireDifferences: false }), dir), { board: 'Ticket.dc.html' })).legend, 'utf8')
+    expect(md).toMatch(/found by comparing the two sides' wording/)
+    expect(md).toMatch(/\| 1 \| Red \| \*\*button: Export\*\*/)
+  })
+
+  it('with requireDifferences on, draws a board that has its differences file', { timeout: 60000 }, async () => {
+    const { dir } = project()
+    write(dir, 'design/canvas/differences/Ticket.json', JSON.stringify({ differences: [] }))
+    const { image } = await boardShot(parseConfig(JSON.stringify({ requireDifferences: true }), dir), { board: 'Ticket.dc.html' })
+    expect(existsSync(image)).toBe(true)
+  })
+
+  it('names a hooked story by the title, state name and id the hook returns, and says the hook drew it', { timeout: 60000 }, async () => {
+    const { dir } = project()
+    rmSync(join(dir, 'storybook-static'), { recursive: true })
+    write(dir, 'hooks.mjs', `export const storyPage = () => ({ html: '<h1>Trips</h1>', title: 'Screens/Trip', name: 'Phone', id: 'screens-trip--phone' })`)
+    const md = readFileSync((await boardShot(parseConfig(JSON.stringify({ hooks: 'hooks.mjs' }), dir), { board: 'Ticket.dc.html' })).legend, 'utf8')
+    expect(md).toContain('Story: Screens/Trip › Phone (screens-trip--phone)')
+    expect(md).toContain('Shot from the page the project’s storyPage() hook draws')
+    expect(md).not.toContain('built Storybook')
+  })
+
+  it('says a story of a built Storybook was shot from one', { timeout: 60000 }, async () => {
+    const { config } = project()
+    const md = readFileSync((await boardShot(config, { board: 'Ticket.dc.html' })).legend, 'utf8')
+    expect(md).toContain('Shot from a built Storybook')
+    expect(md).not.toContain('storyPage() hook')
+  })
+
   it('numbers the differences the comparison finds, with no differences file', { timeout: 60000 }, async () => {
     const { config } = project()
     const { image, legend } = await boardShot(config, { board: 'Ticket.dc.html' })

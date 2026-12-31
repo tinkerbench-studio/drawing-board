@@ -55,7 +55,7 @@ cannot be rendered from the snapshot, a new screen (the after alone), or a copy 
 
 ## Making it
 
-`drawing-board annotate --board <Board>.dc.html` makes it from the committed snapshot and a built Storybook: the banners, the numbered colour-coded boxes and the table, with the differences from `<snapshot>/differences/<Board>.json` or found by comparing wording. Check its table against the picture all the same. The same package's `story-shot` and
+`drawing-board annotate --board <Board>.dc.html` makes it from the committed snapshot and a built Storybook: the banners, the numbered colour-coded boxes and the table, with the differences from `<snapshot>/differences/<Board>.json` or found by comparing wording. A project that sets `requireDifferences` has no comparison fallback: write the board's file first. Check its table against the picture all the same. The same package's `story-shot` and
 `compare-pictures` make a story's before and after, outlined (a pair that is identical gets no image, only a place in
 the count it prints last); every one of these commands ships with
 the package, so a project has them all (some projects also give them script names of their own). To read the

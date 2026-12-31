@@ -72,6 +72,8 @@ export type Config = {
   out: string
   /** Where each board's differences file (`<Board>.json`) lives, absolute; the snapshot's `differences/` folder unless set. */
   differences: string
+  /** Whether `annotate` refuses a board with no differences file (the `requireDifferences` setting), instead of seeding one from the wording comparison; off by default. */
+  requireDifferences: boolean
   /** The optional generic checks turned on (the `checks` setting); none by default. */
   checks: Checks
   /** What `compare` adds to the set difference (the `compare` setting): `order` and `closestState`; none by default. */
@@ -96,7 +98,7 @@ export type Config = {
   chromium: string[]
 }
 
-const KNOWN = new Set(['artifact', 'snapshot', 'stories', 'tokens', 'prototypePages', 'tokensBoard', 'storybook', 'out', 'differences', 'themes', 'hooks', 'checks', 'compare', 'canvases', 'designSystems', 'limits', 'chromium', 'lint'])
+const KNOWN = new Set(['artifact', 'snapshot', 'stories', 'tokens', 'prototypePages', 'tokensBoard', 'storybook', 'out', 'differences', 'requireDifferences', 'themes', 'hooks', 'checks', 'compare', 'canvases', 'designSystems', 'limits', 'chromium', 'lint'])
 const CANVAS_FIELDS = new Set(['id', 'role', 'artifact', 'snapshot', 'prototypePages'])
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -292,6 +294,8 @@ export const parseConfig = (text: string, root: string, name: string = CONFIG_FI
   const prototypePages = pattern(field('prototypePages'), name) ?? TICKET_PAGE
   const themes = raw.themes ?? []
   if (!Array.isArray(themes) || !themes.every(s => typeof s === 'string' && /^[a-z][a-z0-9-]*$/.test(s))) throw new SnapshotError(`${name}: "themes" must be a list of theme names, such as ["dark", "light"].`)
+  const requireDifferences = raw.requireDifferences ?? false
+  if (typeof requireDifferences !== 'boolean') throw new SnapshotError(`${name}: "requireDifferences" must be true or false.`)
   const checks = parseChecks(raw.checks, name)
   const compare = parseCompare(raw.compare, name)
   const lint = parseLint(raw.lint, name)
@@ -325,6 +329,7 @@ export const parseConfig = (text: string, root: string, name: string = CONFIG_FI
     storybook: resolve(root, field('storybook') ?? DEFAULTS.storybook),
     out: resolve(root, field('out') ?? DEFAULTS.out),
     differences: resolve(root, field('differences') ?? join(snapshot, 'differences')),
+    requireDifferences,
     checks,
     compare,
     themes: themes as string[],
