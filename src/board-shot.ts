@@ -108,10 +108,10 @@ export const designBanner = (input: { board: string; artifact: string | null; ve
   lines: [`Board: ${input.board}`, `Canvas: ${input.artifact ?? 'link not recorded'}${input.version ? ` · copy read at version ${input.version}` : ''}`, 'Shot from the committed snapshot, not read live', input.story ? `Maps to story: ${input.story}` : 'Maps to no story'],
 })
 
-export const storybookBanner = (input: { title: string; name: string; id: string; fixture: string | null; commit: string | null; theme: string | null }): Banner => ({
+export const storybookBanner = (input: { title: string; name: string; id: string; fixture: string | null; commit: string | null; theme: string | null; hooked?: boolean }): Banner => ({
   kind: 'storybook',
   title: 'STORYBOOK',
-  lines: [`Story: ${input.title} › ${input.name} (${input.id})`, ...(input.fixture ? [`Fixture: ${input.fixture}`] : []), `Shot from a built Storybook${input.commit ? ` at commit ${input.commit}` : ''}, its scripts run${input.theme ? ` · theme ${input.theme}` : ''}`],
+  lines: [`Story: ${input.title} › ${input.name} (${input.id})`, ...(input.fixture ? [`Fixture: ${input.fixture}`] : []), `Shot from ${input.hooked ? 'the page the project’s storyPage() hook draws' : 'a built Storybook'}${input.commit ? ` at commit ${input.commit}` : ''}, its scripts run${input.theme ? ` · theme ${input.theme}` : ''}`],
 })
 
 // ---- Boxes and badges ----

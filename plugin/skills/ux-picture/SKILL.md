@@ -15,8 +15,8 @@ person sees, carries a picture: the board and the story side by side. Read
   came from, so anyone can find it again:
   - **DESIGN CANVAS** (blue): the board file and any boards it imports, the canvas link, and the
     version (the snapshot's, or "read live" with the version a read reported).
-  - **STORYBOOK** (orange): the story title and id, its fixture, the build or commit it was shot
-    from, and whether the page's scripts ran.
+  - **STORYBOOK** (orange): the story title, state and id, its fixture, the commit and whether a
+    built Storybook or the project's `storyPage()` hook drew it, and whether the page's scripts ran.
   - A side that is neither (a built page rendered from a fixture) is labelled for what it is, with
     its component, route and fixture.
 - **A close-up** of the part in question.
@@ -55,7 +55,7 @@ cannot be rendered from the snapshot, a new screen (the after alone), or a copy 
 
 ## Making it
 
-`drawing-board annotate --board <Board>.dc.html` makes it from the committed snapshot and a built Storybook: the banners, the numbered colour-coded boxes and the table, with the differences from `<snapshot>/differences/<Board>.json` or found by comparing wording. Check its table against the picture all the same. The same package's `story-shot` and
+`drawing-board annotate --board <Board>.dc.html` makes it from the committed snapshot and a built Storybook: the banners, the numbered colour-coded boxes and the table, with the differences from `<snapshot>/differences/<Board>.json` or found by comparing wording. A project that sets `requireDifferences` has no comparison fallback: write the board's file first. Check its table against the picture all the same. The same package's `story-shot` and
 `compare-pictures` make a story's before and after, outlined (a pair that is identical gets no image, only a place in
 the count it prints last); every one of these commands ships with
 the package, so a project has them all (some projects also give them script names of their own). To read the
