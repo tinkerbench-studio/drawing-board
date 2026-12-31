@@ -93,11 +93,14 @@ const measure = async ({ min, rules }: { min: number; rules: string[] }): Promis
     // Whether the text is on a line of this box, whose `text-overflow` then shortens it: only inline boxes lie between
     // them, or a box that sits on the line as one piece (`inline-block`, `inline-flex`), whatever that holds.
     let inLine = true
+    // Text placed or floated out of its line is on no line further out, so no ellipsis there shortens it.
+    let lifted = false
     const passed: { box: Element; seen: boolean; cut: boolean }[] = []
     let escaping: string | undefined
     for (let el: Element | null = start; el && el !== root && !(el === document.body && bodyGives); el = outer(el)) {
       const s = getComputedStyle(el)
-      const ownLine = inLine
+      const ownLine = inLine && !lifted
+      lifted ||= s.position === 'absolute' || s.position === 'fixed' || s.float !== 'none'
       inLine = /^(-webkit-)?inline-/.test(s.display) || (inLine && /^(inline|contents)$/.test(s.display))
       if (escaping !== undefined && !places(s, escaping)) continue
       escaping = s.position === 'absolute' || s.position === 'fixed' ? s.position : undefined

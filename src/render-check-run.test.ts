@@ -359,10 +359,11 @@ describe.skipIf(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH === undefined)('
     const found = await cutOff(`<div class="low" style="${ellipsis};height:8px">${WORDS}</div>
       <div class="round" style="width:50px;overflow:hidden"><div style="${ellipsis}">${WORDS}</div></div>
       <div class="outer" style="${ellipsis}"><div style="white-space:nowrap">${WORDS}</div></div>
+      <div class="popover" style="${ellipsis};height:20px">x <span style="display:inline-block;position:relative"><span style="position:absolute;white-space:nowrap">${WORDS}</span></span></div>
       <div class="unclamped" style="height:20px;line-height:20px;overflow:hidden;-webkit-line-clamp:2">one<br>two<br>three</div>
       <div class="flow" style="height:20px;line-height:20px;overflow:hidden;display:flow-root;-webkit-line-clamp:2">one<br>two<br>three</div>`, 390)
     // The block inside an ellipsis box draws no ellipsis, and nor does a line clamp without `-webkit-box`.
-    expect(found.map(f => f!.split(' ')[0])).toEqual(['div.low', 'div.round', 'div.outer', 'div.unclamped', 'div.flow'])
+    expect(found.map(f => f!.split(' ')[0])).toEqual(['div.low', 'div.round', 'div.outer', 'div.popover', 'div.unclamped', 'div.flow'])
   })
 
   it('leaves out text hidden for screen readers, and text that is out of sight on purpose or can be scrolled to', { timeout: 90000 }, async () => {
