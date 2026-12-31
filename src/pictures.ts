@@ -63,6 +63,36 @@ export const pairPictures = (before: readonly string[], after: readonly string[]
 /** The file a pair's before/after image is written to. */
 export const compareFile = (png: string): string => `${png.replace(/\.png$/, '')}-before-after.png`
 
+/** The file, under the output folder, a changed pair's crop is written to: in its own folder, so the output folder's `*.png` leaves it out. */
+export const cropFile = (png: string): string => `crops/${png.replace(/\.png$/, '')}-crop.png`
+
+/** The file, under the output folder, that lists the changed pairs by group. */
+export const GROUPS_FILE = 'groups.txt'
+
+/** A changed pair: its picture's name, and a key for what changed in it; null when it has no crop to compare by. */
+export type ChangedPair = { name: string; change: string | null }
+
+/**
+ * The summary of the changed pairs: those with the same `change` are one group, and a pair with none is a group of its
+ * own. Groups and members keep the order given, and each group names the first member's crop, or its full image when it
+ * has none. The empty string when nothing changed.
+ */
+export const groupSummary = (pairs: readonly ChangedPair[]): string => {
+  if (pairs.length === 0) return ''
+  const groups = new Map<string | symbol, ChangedPair[]>()
+  for (const pair of pairs) {
+    const key = pair.change ?? Symbol()
+    groups.set(key, [...(groups.get(key) ?? []), pair])
+  }
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+  const listed = [...groups.values()].map((members, i) => {
+    const first = members[0]!
+    const open = first.change === null ? `${compareFile(`${first.name}.png`)} (it has no crop)` : cropFile(`${first.name}.png`)
+    return [`Group ${i + 1} (${count(members.length, 'picture')}): open ${open}`, ...members.map(m => `  ${m.name}`)].join('\n')
+  })
+  return `${count(pairs.length, 'changed picture')} in ${count(groups.size, 'group')}.\n\n${listed.join('\n\n')}\n`
+}
+
 export type CompareOptions = { before: string; after: string; out: string; fromX: number; left: string; right: string }
 
 /** The options of `compare-pictures`: the two folders and the output folder, the columns to leave out (`--from-x`), and the banners' labels (`--left`, `--right`). */
