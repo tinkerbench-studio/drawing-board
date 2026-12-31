@@ -120,7 +120,11 @@ export const boardShot = async (config: Config, options: BoardShotOptions & { bo
   if (config.requireDifferences && !existsSync(listFile)) throw new BoardShotError(`${board} has no differences file, and the "requireDifferences" setting is on: write ${relative(config.root, listFile)}.`)
 
   const boards = await serve(boardsDir)
-  const story = await openStorySide(config, hooks, board, options)
+  // A story that cannot be opened must not leave the boards server holding the process open.
+  const story = await openStorySide(config, hooks, board, options).catch((error: unknown) => {
+    boards.server.close()
+    throw error
+  })
   const browser = await launch(launchOptions(config))
   try {
     const boardPage = await open(browser, `${boards.base}/${board}`, width)

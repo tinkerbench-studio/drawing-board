@@ -29,7 +29,7 @@ const project = () => {
 }
 
 // Refused before a browser starts, so these run with no Chromium.
-describe('annotate with the requireDifferences setting', () => {
+describe('annotate refusals', () => {
   const cli = fileURLToPath(new URL('./cli.ts', import.meta.url))
   const annotate = (dir: string, ...args: string[]) => spawnSync(process.execPath, [cli, 'annotate', ...args], { cwd: dir, encoding: 'utf8' })
 
@@ -40,6 +40,16 @@ describe('annotate with the requireDifferences setting', () => {
     expect(run.status).toBe(1)
     expect(run.stderr).toContain('Ticket.dc.html has no differences file')
     expect(run.stderr.replaceAll('\\', '/')).toContain('write design/canvas/differences/Ticket.json.')
+    expect(existsSync(join(dir, 'reports'))).toBe(false)
+  })
+
+  it('exits after refusing a storyPage() value, rather than hang on the boards server', { timeout: 30000 }, () => {
+    const { dir } = project()
+    write(dir, 'hooks.mjs', "export const storyPage = () => ({ html: '<p></p>', name: '' })")
+    write(dir, 'drawing-board.config.json', '{"hooks":"hooks.mjs"}')
+    const run = spawnSync(process.execPath, [cli, 'annotate', '--board', 'Ticket.dc.html'], { cwd: dir, encoding: 'utf8', timeout: 20000 })
+    expect(run.status).toBe(1)
+    expect(run.stderr).toContain('"name" for Ticket.dc.html must be one non-empty line')
     expect(existsSync(join(dir, 'reports'))).toBe(false)
   })
 

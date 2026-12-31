@@ -15,8 +15,8 @@ person sees, carries a picture: the board and the story side by side. Read
   came from, so anyone can find it again:
   - **DESIGN CANVAS** (blue): the board file and any boards it imports, the canvas link, and the
     version (the snapshot's, or "read live" with the version a read reported).
-  - **STORYBOOK** (orange): the story title and id, its fixture, the build or commit it was shot
-    from, and whether the page's scripts ran.
+  - **STORYBOOK** (orange): the story title, state and id, its fixture, the commit and whether a
+    built Storybook or the project's `storyPage()` hook drew it, and whether the page's scripts ran.
   - A side that is neither (a built page rendered from a fixture) is labelled for what it is, with
     its component, route and fixture.
 - **A close-up** of the part in question.
