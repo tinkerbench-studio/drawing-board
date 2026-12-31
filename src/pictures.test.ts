@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-import { changeNote, compareFile, compareOptions, pairPictures, storybookBase, storyIds, storyShotOptions, storyUrl, storyVariants } from './pictures.ts'
+import { changeNote, compareFile, compareOptions, groupSummary, pairPictures, storybookBase, storyIds, storyShotOptions, storyUrl, storyVariants } from './pictures.ts'
 
 describe('story-shot', () => {
   it("addresses a story's own page, with the theme as a Storybook global", () => {
@@ -46,6 +47,13 @@ describe('compare-pictures', () => {
     expect(() => compareOptions(['a', 'b', 'out', '--from-x', '-1'])).toThrow(/--from-x/)
   })
 
+  it('is documented as writing no image for an identical pair, so nobody moves one out by hand', () => {
+    const doc = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\s+/g, ' ')
+    expect(doc('README.md')).toContain('A pair that is identical, pixel for pixel, gets no image')
+    expect(doc('plugin/skills/ux-picture/SKILL.md')).toContain('a pair that is identical gets no image')
+    expect(doc('plugin/templates/drawing-board.md')).toContain('an identical pair gets no image')
+  })
+
   it('says no visible change, or how many regions changed', () => {
     expect([changeNote(0), changeNote(1), changeNote(3)]).toEqual(['no visible change', '1 region changed, outlined in red', '3 regions changed, outlined in red'])
   })
@@ -62,5 +70,30 @@ describe('storybookBase', () => {
     expect(storybookBase('<script src="/assets/iframe.js"></script>')).toBe('/')
     expect(storybookBase('<script src="//cdn.example.com/assets/x.js"></script>')).toBe('/')
     expect(storybookBase('<p>no scripts</p>')).toBe('/')
+  })
+})
+
+describe('groupSummary', () => {
+  it('puts every changed pair in exactly one group, those with the same change together, and names a crop to open', () => {
+    const summary = groupSummary([
+      { name: 'a', change: 'x' },
+      { name: 'b', change: 'y' },
+      { name: 'c', change: 'x' },
+      { name: 'd', change: null },
+      { name: 'e', change: null },
+    ])
+    expect(summary).toBe(
+      [
+        '5 changed pictures in 4 groups.',
+        'Group 1 (2 pictures): open crops/a-crop.png\n  a\n  c',
+        'Group 2 (1 picture): open crops/b-crop.png\n  b',
+        'Group 3 (1 picture): open d-before-after.png (it has no crop)\n  d',
+        'Group 4 (1 picture): open e-before-after.png (it has no crop)\n  e',
+      ].join('\n\n') + '\n',
+    )
+  })
+
+  it('is empty when nothing changed', () => {
+    expect(groupSummary([])).toBe('')
   })
 })

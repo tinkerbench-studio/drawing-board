@@ -23,7 +23,18 @@ export type PageShot = string | { html: string; width?: number; css?: string }
  * A story the project draws itself: a whole HTML document (relative URLs in it resolve against `assets`, a folder served
  * at the page's root, when set). `annotate`, `layout` and `render-check` use it in place of a story from the built Storybook.
  */
-export type StoryPage = { html: string; assets?: string; /** A selector to wait for before shooting. */ ready?: string }
+export type StoryPage = {
+  html: string
+  assets?: string
+  /** A selector to wait for before shooting. */
+  ready?: string
+  /** The story's title in `annotate`'s banner; the map entry's story when left out. */
+  title?: string
+  /** The name of the story's state, such as `Default`, in `annotate`'s banner and `layout`'s report; "the project’s storyPage() hook" when left out. */
+  name?: string
+  /** The story's id; `storyPage` when left out. */
+  id?: string
+}
 
 /** Which story is wanted: the board, the story title its map entry names, and that entry's full-page export, if any. */
 export type StoryRequest = { board: string; story: string; page?: string }

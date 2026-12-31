@@ -70,6 +70,19 @@ describe('placeBadges', () => {
   })
 })
 
+describe('the STORYBOOK banner', () => {
+  const story = { title: 'Pages/Ticket', name: 'Default', id: 'pages-ticket--default', fixture: null, commit: 'abc1234', theme: null }
+
+  it('says a story was shot from a built Storybook', () => {
+    expect(storybookBanner(story).lines).toEqual(['Story: Pages/Ticket › Default (pages-ticket--default)', 'Shot from a built Storybook at commit abc1234, its scripts run'])
+    expect(storybookBanner({ ...story, hooked: false })).toEqual(storybookBanner(story))
+  })
+
+  it('says a hooked story was shot from the hook’s page, not from a built Storybook', () => {
+    expect(storybookBanner({ ...story, hooked: true }).lines).toEqual(['Story: Pages/Ticket › Default (pages-ticket--default)', 'Shot from the page the project’s storyPage() hook draws at commit abc1234, its scripts run'])
+  })
+})
+
 describe('the table', () => {
   const banners = { board: designBanner({ board: 'Ticket.dc.html', artifact: 'https://claude.ai/artifact/x', version: 'v9', story: 'Pages/Ticket' }), story: storybookBanner({ title: 'Pages/Ticket', name: 'Default', id: 'pages-ticket--default', fixture: null, commit: 'abc1234', theme: null }) }
 

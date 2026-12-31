@@ -19,6 +19,7 @@ describe('parseConfig', () => {
       storybook: resolve(root, 'storybook-static'),
       out: resolve(root, 'reports/design-canvas'),
       differences: resolve(root, DEFAULTS.snapshot, 'differences'),
+      requireDifferences: false,
       checks: {},
       compare: {},
       themes: [],
@@ -49,6 +50,12 @@ describe('parseConfig', () => {
     expect(parseConfig(JSON.stringify({ snapshot: 'fixtures/dc' }), root).differences).toBe(resolve(root, 'fixtures/dc/differences'))
     expect(parseConfig(JSON.stringify({ snapshot: 'fixtures/dc', differences: 'fixtures/diffs' }), root).differences).toBe(resolve(root, 'fixtures/diffs'))
     expect(() => parseConfig(JSON.stringify({ differences: '' }), root)).toThrow(/"differences" must be a non-empty string/)
+  })
+
+  it('takes "requireDifferences" as true or false, off unless set', () => {
+    expect(parseConfig(JSON.stringify({ requireDifferences: true }), root).requireDifferences).toBe(true)
+    expect(parseConfig(JSON.stringify({ requireDifferences: false }), root).requireDifferences).toBe(false)
+    for (const bad of ['true', 1, []]) expect(() => parseConfig(JSON.stringify({ requireDifferences: bad }), root)).toThrow(/"requireDifferences" must be true or false/)
   })
 
   it('reads the canvas link the last snapshot recorded when the file does not set one', () => {

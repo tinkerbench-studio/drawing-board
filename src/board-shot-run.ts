@@ -3,7 +3,7 @@
 // in board-shot.ts; this drives the browser (playwright-core, an optional peer dependency).
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 
 import { BoardShotError, composeHtml, designBanner, differencesFile, legendMarkdown, parseDifferences, placeBadges, seedDifferences, SIDE_GAP, storybookBanner, visibleDifferences, type Locator, type Rect } from './board-shot.ts'
 import { comparePage, comparisonReport, compareStates, type PageComparison } from './compare.ts'
@@ -116,9 +116,15 @@ export const boardShot = async (config: Config, options: BoardShotOptions & { bo
   const meta = canvas.metas().find(m => m.file === board)
   const width = options.width ?? Math.min(meta?.w ?? 1280, 1440)
   const listFile = join(config.differences, differencesFile(board).replace(/^differences\//, ''))
+  // Before anything is served or drawn, so a refused board leaves no picture.
+  if (config.requireDifferences && !existsSync(listFile)) throw new BoardShotError(`${board} has no differences file, and the "requireDifferences" setting is on: write ${relative(config.root, listFile)}.`)
 
   const boards = await serve(boardsDir)
-  const story = await openStorySide(config, hooks, board, options)
+  // A story that cannot be opened must not leave the boards server holding the process open.
+  const story = await openStorySide(config, hooks, board, options).catch((error: unknown) => {
+    boards.server.close()
+    throw error
+  })
   const browser = await launch(launchOptions(config))
   try {
     const boardPage = await open(browser, `${boards.base}/${board}`, width)
@@ -141,7 +147,7 @@ export const boardShot = async (config: Config, options: BoardShotOptions & { bo
     }
     const banners = {
       board: designBanner({ board, artifact: config.artifact, version: meta?.copy?.version ?? null, story: entry.story }),
-      story: storybookBanner({ title: story.title, name: story.name, id: story.id, fixture: list.fixture, commit: commit(), theme: story.hooked ? null : options.theme ?? null }),
+      story: storybookBanner({ title: story.title, name: story.name, id: story.id, fixture: list.fixture, commit: commit(), theme: story.hooked ? null : options.theme ?? null, hooked: story.hooked }),
     }
     const html = composeHtml(await shoot(boardPage, boardRects, banners.board), await shoot(storyPage, storyRects, banners.story), width)
     const out = resolve(options.out ?? join(config.out, 'shots'))
