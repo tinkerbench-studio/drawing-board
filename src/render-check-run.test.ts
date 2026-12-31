@@ -352,7 +352,9 @@ describe.skipIf(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH === undefined)('
     expect(await cutOff(`<div style="${ellipsis}">${WORDS}</div>
       <div style="${ellipsis}"><span>${WORDS}</span></div>
       <div style="width:100px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2">${WORDS} ${WORDS}</div>
-      <div style="${ellipsis}">x <span style="display:inline-block">${WORDS}</span></div>`, 390)).toEqual([])
+      <div style="${ellipsis}">x <span style="display:inline-block">${WORDS}</span></div>
+      <div style="${ellipsis}">x <span style="display:inline-flex;gap:4px"><i></i><span>${WORDS}</span></span></div>
+      <div style="${ellipsis}">x <span style="display:inline-block"><div>${WORDS}</div></span></div>`, 390)).toEqual([])
     // Cut from below, which no ellipsis says, and an ellipsis box itself wider than the box round it.
     const found = await cutOff(`<div class="low" style="${ellipsis};height:8px">${WORDS}</div>
       <div class="round" style="width:50px;overflow:hidden"><div style="${ellipsis}">${WORDS}</div></div>

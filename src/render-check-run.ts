@@ -90,14 +90,15 @@ const measure = async ({ min, rules }: { min: number; rules: string[] }): Promis
   }
   type Line = { left: number; right: number; top: number; bottom: number }
   const follow = (start: Element, lines: Line[]) => {
-    // Whether only inline boxes lie between the text and this one, whose `text-overflow` then shortens it.
+    // Whether the text is on a line of this box, whose `text-overflow` then shortens it: only inline boxes lie between
+    // them, or a box that sits on the line as one piece (`inline-block`, `inline-flex`), whatever that holds.
     let inLine = true
     const passed: { box: Element; seen: boolean; cut: boolean }[] = []
     let escaping: string | undefined
     for (let el: Element | null = start; el && el !== root && !(el === document.body && bodyGives); el = outer(el)) {
       const s = getComputedStyle(el)
       const ownLine = inLine
-      inLine &&= /^(inline|contents)/.test(s.display)
+      inLine = /^(-webkit-)?inline-/.test(s.display) || (inLine && /^(inline|contents)$/.test(s.display))
       if (escaping !== undefined && !places(s, escaping)) continue
       escaping = s.position === 'absolute' || s.position === 'fixed' ? s.position : undefined
       // An inline box cuts nothing off, save an `<svg>`, which is a picture of its own size.
