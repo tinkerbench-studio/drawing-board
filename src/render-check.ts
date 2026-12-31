@@ -9,7 +9,7 @@ export const DESKTOP_WIDTH = 1280
 /** A target narrower or shorter than this is reported. */
 export const MIN_TARGET = 44
 
-export type RenderFindingKind = 'scroll' | 'target' | 'contrast' | 'label' | 'unmeasured'
+export type RenderFindingKind = 'scroll' | 'target' | 'contrast' | 'label' | 'clipped' | 'unmeasured'
 /** One thing found in a render: its kind and the element with what is wrong with it. */
 export type RenderFinding = { kind: RenderFindingKind; detail: string }
 
@@ -18,6 +18,7 @@ const KIND_TEXT: Record<RenderFindingKind, string> = {
   target: `target under ${MIN_TARGET}px`,
   contrast: 'low contrast',
   label: 'unlabelled control',
+  clipped: 'text cut off',
   unmeasured: 'not measured',
 }
 
