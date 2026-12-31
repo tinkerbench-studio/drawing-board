@@ -359,7 +359,7 @@ describe.skipIf(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH === undefined)('
     const found = await cutOff(`<div class="low" style="${ellipsis};height:8px">${WORDS}</div>
       <div class="round" style="width:50px;overflow:hidden"><div style="${ellipsis}">${WORDS}</div></div>
       <div class="outer" style="${ellipsis}"><div style="white-space:nowrap">${WORDS}</div></div>
-      <div class="popover" style="${ellipsis};height:20px">x <span style="display:inline-block;position:relative"><span style="position:absolute;white-space:nowrap">${WORDS}</span></span></div>
+      <div class="popover" style="${ellipsis}">x <span style="display:inline-block;position:relative">y<span style="position:absolute;left:0;top:0;white-space:nowrap">${WORDS}</span></span></div>
       <div class="unclamped" style="height:20px;line-height:20px;overflow:hidden;-webkit-line-clamp:2">one<br>two<br>three</div>
       <div class="flow" style="height:20px;line-height:20px;overflow:hidden;display:flow-root;-webkit-line-clamp:2">one<br>two<br>three</div>`, 390)
     // The block inside an ellipsis box draws no ellipsis, and nor does a line clamp without `-webkit-box`.
