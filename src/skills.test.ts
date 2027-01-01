@@ -174,3 +174,18 @@ describe('handing over at approval', () => {
     expect(between(' 8. **', ' 9. **')).toContain('**A fresh session starts from the hand-over note**, and still reads each board it will change from the canvas before publishing')
   })
 })
+
+describe('where a prototype goes', () => {
+  const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\s+/g, ' ')
+
+  it('allows a shared prototype page only without a prototypes canvas', () => {
+    const change = skill('design-change')
+    expect(change).toContain('A project with a `prototypes` canvas always has a page per ticket there')
+    expect(change).toContain('Only a project without one, whose snapshot cannot yet skip per-ticket pages, may name one shared page')
+  })
+
+  it('has the config template and the README say the same', () => {
+    expect(read('plugin/templates/drawing-board.md')).toContain('(Only with no prototypes canvas, and a snapshot that cannot skip those yet, name the one prototype page to use instead')
+    expect(read('README.md')).toContain('`--page <id>` uses one shared page in place of a page per ticket, for a project with no `prototypes` canvas.')
+  })
+})
