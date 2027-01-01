@@ -65,8 +65,8 @@ board to them. Keep that file, not a table here.
 
 Prototype pages are named `<KEY>-<number>` (for example `NOK-123`), one per ticket, and are never
 read into the snapshot. They go on the prototypes canvas when the project has one, else on the main
-canvas. (If the snapshot cannot skip those yet, name the one prototype page to use
-instead, and the ticket that will change it.)
+canvas. (Only with no prototypes canvas, and a snapshot that cannot skip those yet, name the one
+prototype page to use instead, and the ticket that will change it.)
 
 ## Stories
 

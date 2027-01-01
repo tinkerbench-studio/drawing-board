@@ -33,10 +33,11 @@ changes to it start there.
 1. **Make a prototype page for the ticket**, named by its key (`NOK-123`, `TCK-45`). One page per
    ticket, so two tickets' prototypes never sit on the same page. When the project has a
    `prototypes` canvas, the page goes there; otherwise on the main canvas, as before. Prototype pages
-   and the prototypes canvas are never snapshotted. A project whose snapshot cannot yet skip per-ticket pages says so in
-   `.claude/drawing-board.md` and names the one page to use instead; follow that, and prefix each
-   copy with the ticket key so two tickets' copies stay apart. Step 2's command adds the page; pass the
-   one page to use as `--page <id>`.
+   and the prototypes canvas are never snapshotted. A project with a `prototypes` canvas always has a page
+   per ticket there: nothing reads that canvas into a snapshot. Only a project without one, whose
+   snapshot cannot yet skip per-ticket pages, may name one shared page in `.claude/drawing-board.md`;
+   follow that, prefix each copy with the ticket key so two tickets' copies stay apart, and pass the
+   page to step 2's command as `--page <id>`.
 2. **Copy, do not move.** Copy each board you will change onto it as a new file
    named `<Board>.<KEY>.dc.html` (for example `Settings.TCK-45.dc.html`), the whole screen so the
    change is seen in context. A copy is needed because a `<dc-import>` reaches only its own canvas,

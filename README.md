@@ -154,7 +154,7 @@ canvas**: each prints the files to publish and to delete, a line each (`publish 
   board, `<Board>.<KEY>.dc.html`. A copy already in the folder, or already listed in the index, is kept as it is. A new one that is not in the folder is copied from
   `--source`, a read of the canvas that holds the board (the folder itself when left out), and takes that
   board's size. A new screen has no such board: draw `<Board>.<KEY>.dc.html` into the folder and pass
-  `--size <width>x<height>`. `--page <id>` uses one shared page in place of a page per ticket.
+  `--size <width>x<height>`. `--page <id>` uses one shared page in place of a page per ticket, for a project with no `prototypes` canvas.
 - **`fold-in`** is run on the main canvas's folder. Each board named takes the text and size of the
   ticket's copy in `--source` (the read of the prototypes canvas; the folder itself when left out), under
   its own name, on `--page`. A board already there keeps its place unless it would then cover another; one
